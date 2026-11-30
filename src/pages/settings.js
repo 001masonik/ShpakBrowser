@@ -38,7 +38,7 @@ THEMES.forEach(([id, name, bg, card, pill]) => {
 const mod = api.platform === 'darwin' ? '⌘' : 'Ctrl';
 [['New tab', `${mod} T`], ['Close tab', `${mod} W`], ['Reopen closed tab', `${mod} Shift T`], ['Address bar', `${mod} L`],
  ['Command palette', `${mod} K`], ['Bookmark page', `${mod} D`], ['Bookmarks', `${mod} Shift O`], ['Downloads', `${mod} J`],
- ['Settings', `${mod} ,`], ['Pin tab', `${mod} Shift P`], ['Compact mode', `${mod} Shift B`], ['Next / previous tab', 'Ctrl Tab / Ctrl Shift Tab'],
+ ['Settings', `${mod} ,`], ['History', `${mod} H`], ['Find on page', `${mod} F`], ['Print', `${mod} P`], ['Save page', `${mod} S`], ['View source', `${mod} U`], ['Search tabs', `${mod} Shift A`], ['Vertical tabs on/off', `${mod} Shift V`], ['Full screen', 'F11'], ['Clear browsing data', `${mod} Shift Delete`], ['Pin tab', `${mod} Shift P`], ['Compact mode', `${mod} Shift B`], ['Next / previous tab', 'Ctrl Tab / Ctrl Shift Tab'],
  ['Tab 1–8 / last', `${mod} 1…8 / ${mod} 9`], ['Back / forward', 'Alt ← / Alt →'], ['Reload / hard reload', `${mod} R / ${mod} Shift R`],
  ['Zoom', `${mod} + / ${mod} − / ${mod} 0`], ['Developer tools', 'F12']
 ].forEach(([name, keys]) => {
@@ -74,8 +74,9 @@ document.querySelectorAll('[data-set]').forEach(inp => inp.addEventListener('cha
 $('#engine').addEventListener('change', (e) => api.invoke('settings:set', 'searchEngine', e.target.value));
 $('#startup-sel').addEventListener('change', (e) => api.invoke('settings:set', 'startup', e.target.value));
 $('#dl-change').onclick = () => api.invoke('downloads:choose-dir');
-$('#dl-clear').onclick = () => api.invoke('downloads:clear');
-$('#bm-search').addEventListener('input', renderBookmarks);
+$('#dl-open').onclick = () => api.invoke('bookmark:open', 'shpak://downloads');
+$('#bm-open').onclick = () => api.invoke('bookmark:open', 'shpak://bookmarks');
+document.querySelectorAll('#layout-seg button').forEach(b => b.onclick = () => api.invoke('settings:set', 'tabLayout', b.dataset.l));
 document.querySelectorAll('[data-clear]').forEach(b => b.onclick = async () => {
   if (!confirm('Clear ' + b.closest('.row').querySelector('.title').textContent.toLowerCase() + '? This cannot be undone.')) return;
   await api.invoke(b.dataset.clear); toast('Cleared');
@@ -125,28 +126,11 @@ function render() {
   if (!snap.profiles.length) { pr.appendChild(Object.assign(el('option', null, 'No browsers found'), { value: '' })); pr.disabled = true; $('#import-btn').disabled = true; }
   else { snap.profiles.forEach(p => pr.appendChild(Object.assign(el('option', null, p.label), { value: p.id }))); if (prev) pr.value = prev; }
 
-  renderBookmarks();
+  $('#bm-desc').textContent = `${snap.bookmarks.length} bookmark${snap.bookmarks.length === 1 ? '' : 's'}`;
+  document.querySelectorAll('#layout-seg button').forEach(b => b.classList.toggle('on', b.dataset.l === (snap.settings.tabLayout || 'top')));
 
   // downloads
   $('#dl-dir').textContent = snap.downloadsDir;
-  const dl = $('#dl-list'); dl.textContent = '';
-  if (!snap.downloads.length) dl.appendChild(el('div', 'empty', 'No downloads yet'));
-  snap.downloads.forEach(d => {
-    const it = el('div', 'item');
-    const tx = el('div', 'text');
-    tx.appendChild(el('div', 't', d.filename));
-    const status = d.state === 'progressing' ? `${fmtBytes(d.received)} of ${fmtBytes(d.total) || '?'}` :
-      d.state === 'completed' ? fmtBytes(d.total || d.received) : d.state === 'cancelled' ? 'Cancelled' : 'Failed';
-    tx.appendChild(el('div', 'u', status));
-    if (d.state === 'progressing' && d.total) { const bar = el('div', 'bar'); const i = el('i'); i.style.width = (100 * d.received / d.total).toFixed(1) + '%'; bar.appendChild(i); tx.appendChild(bar); }
-    it.append(el('div', 'ph'), tx);
-    if (d.state === 'completed') {
-      const o = el('button', 'link', 'Open'); o.onclick = () => api.invoke('downloads:open', d.path);
-      const f = el('button', 'link', 'Show in folder'); f.onclick = () => api.invoke('downloads:show', d.path);
-      it.append(o, f);
-    }
-    dl.appendChild(it);
-  });
 
   const PK = { geolocation: 'Location', notifications: 'Notifications', camera: 'Camera', mic: 'Microphone', 'camera-mic': 'Camera & microphone',
     'clipboard-read': 'Clipboard', midi: 'MIDI devices', 'display-capture': 'Screen sharing' };
@@ -184,24 +168,6 @@ function render() {
   $('#v-engine').textContent = `Chromium ${snap.versions.chrome} · Electron ${snap.versions.electron} · Node ${snap.versions.node}`;
 }
 
-function renderBookmarks() {
-  const q = $('#bm-search').value.trim().toLowerCase();
-  const list = $('#bm-list'); list.textContent = '';
-  const items = snap.bookmarks.filter(b => !q || (b.title + ' ' + b.url + ' ' + (b.folder || '')).toLowerCase().includes(q));
-  if (!items.length) list.appendChild(el('div', 'empty', snap.bookmarks.length ? 'Nothing found' : 'No bookmarks yet — press Ctrl+D on any page, or import them from Chrome'));
-  items.slice(0, 500).forEach(b => {
-    const it = el('div', 'item');
-    const img = el('img'); try { img.src = new URL(b.url).origin + '/favicon.ico'; } catch {}
-    img.onerror = () => img.replaceWith(el('div', 'ph'));
-    const tx = el('div', 'text');
-    tx.append(el('div', 't', b.title || b.url), el('div', 'u', (b.folder ? b.folder + ' · ' : '') + b.url));
-    tx.style.cursor = 'pointer';
-    tx.onclick = () => api.invoke('bookmark:open', b.url);
-    const del = el('button', 'link', 'Remove'); del.onclick = () => api.invoke('bookmark:remove', b.url);
-    it.append(img, tx, del);
-    list.appendChild(it);
-  });
-}
 
 api.on('settings:update', (s) => { snap = s; render(); });
 api.on('settings:theme', (t) => { document.documentElement.dataset.theme = t; });

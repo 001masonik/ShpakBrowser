@@ -32,6 +32,11 @@ const I = {
   clipboard: '<svg viewBox="0 0 24 24"><rect x="5.5" y="5" width="13" height="16" rx="2"/><path d="M9 5V3.5h6V5"/></svg>',
   midi: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 6v7M12 6v7M16 6v7"/></svg>',
   screen: '<svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/></svg>',
+  search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>',
+  up: '<svg viewBox="0 0 24 24"><path d="M6.5 14.5l5.5-5.5 5.5 5.5"/></svg>',
+  down: '<svg viewBox="0 0 24 24"><path d="M6.5 9.5l5.5 5.5 5.5-5.5"/></svg>',
+  shield: '<svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6z"/></svg>',
+  puzzle: '<svg viewBox="0 0 24 24"><path d="M9 4.5a2 2 0 0 1 4 0V6h4v4h-1.5a2 2 0 0 0 0 4H17v4H6v-4.5h1.5a2 2 0 0 0 0-4H6V6h3z"/></svg>',
   bell: '<svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"/></svg>'
 };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -51,6 +56,7 @@ const ring = (p) => {
 // ───── pick what to show ─────
 function primary() {
   if (S.prompt) return 'prompt';
+  if (S.find) return 'find';
   if (!S.enabled) return null;
   if (S.toast) return 'toast';
   if (S.media) return 'media';
@@ -60,7 +66,7 @@ function primary() {
 }
 function secondary(p) {
   if (!S.enabled) return null;
-  if (p === 'prompt') return null;
+  if (p === 'prompt' || p === 'find') return null;
   if (p === 'media' || p === 'toast') return S.download ? 'download' : S.timer ? 'timer' : null;
   if (p === 'download' && S.timer) return 'timer';
   return null;
@@ -68,6 +74,7 @@ function secondary(p) {
 
 function sizeFor(mode, exp) {
   if (mode === 'prompt') return [380, 122];
+  if (mode === 'find') return [400, 44];
   if (mode === 'media') return exp ? [384, 172] : [236, 36];
   if (mode === 'timer') return exp ? [330, 84] : [150, 36];
   if (mode === 'download') return [270, 36];
@@ -83,14 +90,24 @@ function sizeFor(mode, exp) {
 
 // ───── build content ─────
 function build(mode, exp) {
+  if (mode === 'find') {
+    return `<div class="find">
+      <div class="ico">${I.search}</div>
+      <input id="find-q" spellcheck="false" placeholder="Find on page" value="${esc(S.find.query)}">
+      <span class="fcount" data-f="fcount"></span>
+      <div class="btn sm" data-a="find-prev" title="Previous (Shift+Enter)">${I.up}</div>
+      <div class="btn sm" data-a="find-next" title="Next (Enter)">${I.down}</div>
+      <div class="btn sm" data-a="find-close" title="Close (Esc)">${I.close}</div>
+    </div>`;
+  }
   if (mode === 'prompt') {
     const p = S.prompt;
     return `<div class="prompt">
       <div class="phead"><div class="pico">${I[p.icon] || I.bell}</div>
         <div class="ptext"><div class="ph">${esc(p.host)}</div><div class="ps">${esc(p.text)}</div></div>
         ${p.more ? `<div class="pmore">+${p.more}</div>` : ''}</div>
-      <div class="pbtns"><div class="pbtn" data-a="perm-answer" data-arg="${p.id}" data-arg2="false">Block</div>
-        <div class="pbtn primary" data-a="perm-answer" data-arg="${p.id}" data-arg2="true">Allow</div></div>
+      <div class="pbtns"><div class="pbtn" data-a="perm-answer" data-arg="${p.id}" data-arg2="false">${esc(p.no || 'Block')}</div>
+        <div class="pbtn primary" data-a="perm-answer" data-arg="${p.id}" data-arg2="true">${esc(p.yes || 'Allow')}</div></div>
     </div>`;
   }
   if (mode === 'media') {
@@ -123,9 +140,22 @@ function build(mode, exp) {
   return '';
 }
 
+let lastFindFocus = -1;
+function focusFind() { const i = document.getElementById('find-q'); if (i) { i.focus(); i.select(); } }
+content.addEventListener('input', (e) => { if (e.target.id === 'find-q') api.cmd('find-query', e.target.value); });
+content.addEventListener('keydown', (e) => {
+  if (e.target.id !== 'find-q') return;
+  if (e.key === 'Enter') { e.preventDefault(); api.cmd(e.shiftKey ? 'find-prev' : 'find-next'); }
+  if (e.key === 'Escape') { e.preventDefault(); api.cmd('find-close'); }
+});
+
 // update the live bits without rebuilding (keeps animations smooth)
 function tick() {
   const q = (f) => content.querySelector(`[data-f="${f}"]`);
+  if (S.find && viewKey.startsWith('find')) {
+    const fc = q('fcount');
+    if (fc) fc.textContent = S.find.query ? `${S.find.active || 0}/${S.find.matches || 0}` : '';
+  }
   if (S.media && viewKey.startsWith('media')) {
     const m = S.media, now = mediaNow(m);
     const eq = q('eq'); if (eq) eq.classList.toggle('play', !m.paused);
@@ -166,6 +196,7 @@ function render() {
   const mode = primary();
   if (!['media', 'timer'].includes(mode)) expanded = false;
   const key = mode ? `${mode}:${expanded ? 1 : 0}:${mode === 'toast' ? S.toast.id : mode === 'prompt' ? S.prompt.id : ''}` : '';
+  if (mode === 'find' && S.find.focus !== lastFindFocus) { lastFindFocus = S.find.focus; setTimeout(focusFind, viewKey === key ? 0 : 200); }
   const sec = secondary(mode);
 
   if (key !== viewKey) {

@@ -1,15 +1,16 @@
-// Preload for privileged internal pages (Settings). Exposes a small, fixed API,
-// and only when the document really is our bundled settings page.
+// Preload for privileged internal pages (Settings, Library). Exposes a small, fixed API,
+// and only when the document really is one of our bundled pages.
 const { contextBridge, ipcRenderer } = require('electron');
 
-const isSettings = location.protocol === 'file:' && /\/pages\/settings\.html$/.test(decodeURIComponent(location.pathname).replace(/\\/g, '/'));
+const isOurs = location.protocol === 'file:' && /\/pages\/(settings|library)\.html$/.test(decodeURIComponent(location.pathname).replace(/\\/g, '/'));
 
-if (isSettings) {
+if (isOurs) {
   const INVOKE = new Set([
-    'settings:get', 'settings:set', 'bookmark:remove', 'bookmark:open', 'history:clear',
-    'privacy:clear-cookies', 'privacy:clear-cache', 'downloads:open', 'downloads:show', 'downloads:clear',
+    'settings:get', 'settings:set', 'bookmark:remove', 'bookmark:open', 'bookmark:update', 'history:clear', 'history:query', 'history:remove',
+    'privacy:clear-cookies', 'privacy:clear-cache', 'downloads:open', 'downloads:show', 'downloads:clear', 'downloads:action', 'downloads:open-folder',
     'downloads:choose-dir', 'sync:choose-folder', 'sync:now', 'sync:disable', 'import:chrome', 'import:file', 'open-external',
-    'newtab:choose-image', 'update:check', 'update:install', 'perm:reset'
+    'newtab:choose-image', 'update:check', 'update:install', 'perm:reset',
+    'ext:load-unpacked', 'ext:remove', 'ext:update', 'ext:webstore', 'ext:options', 'adblock:set', 'adblock:unallow'
   ]);
   const EVENTS = new Set(['settings:update', 'settings:theme', 'settings:section']);
   contextBridge.exposeInMainWorld('shpakInternal', {

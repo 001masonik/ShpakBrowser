@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data: crx: file:; style-src 'self' 'unsafe-inline'; script-src 'self'">
   <title>Shpak Browser</title>
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="glass.css">
@@ -17,6 +17,10 @@
       <nav id="tabs" aria-label="Tabs"></nav>
 
       <div class="side right">
+        <browser-action-list id="ext-actions" alignment="bottom left"></browser-action-list>
+        <button class="ib" id="btn-tabsearch" title="Search tabs (Ctrl+Shift+A)">
+          <svg viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></svg>
+        </button>
         <button class="ib" id="btn-downloads" title="Downloads (Ctrl+J)" hidden>
           <svg viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg>
         </button>
@@ -60,6 +64,10 @@
           <button type="button" class="ib sm" id="btn-star" title="Bookmark (Ctrl+D)">
             <svg viewBox="0 0 24 24"><path d="M12 4.5l2.3 4.7 5.2.8-3.75 3.65.9 5.15L12 16.4l-4.65 2.4.9-5.15L4.5 10l5.2-.8z"/></svg>
           </button>
+          <button type="button" class="ib sm shield" id="btn-shield" title="Shield" hidden>
+            <svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6z"/></svg>
+            <span class="count" id="shield-count"></span>
+          </button>
           <button type="button" class="ib sm" id="btn-palette" title="Command palette (Ctrl+K)">
             <svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/></svg>
           </button>
@@ -68,6 +76,10 @@
       </form>
     </div>
   </header>
+  <aside id="sidebar">
+    <div id="side-tabs-slot"></div>
+    <button class="side-new" id="side-new"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg><span>New tab</span></button>
+  </aside>
   <div id="reveal-strip"></div>
 
   <script src="ui.js"></script>

@@ -93,3 +93,10 @@ html, body {
 .pbtn:active { transform: scale(.96); }
 .pbtn.primary { background: #fff; color: #000; }
 .pbtn.primary:hover { background: #e6e6e6; }
+
+/* ───── find in page ───── */
+.find { height: 44px; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 12px; }
+.find .ico { color: rgba(255,255,255,.55); }
+.find input { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: #fff; font: inherit; font-size: 13.5px; padding: 0 6px; }
+.find input::placeholder { color: rgba(255,255,255,.4); }
+.fcount { color: rgba(255,255,255,.5); font-size: 12px; font-variant-numeric: tabular-nums; margin-right: 4px; }

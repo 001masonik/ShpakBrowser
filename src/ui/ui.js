@@ -112,7 +112,13 @@ function createChip(id) {
   el.dataset.id = id;
   const fav = document.createElement('div'); fav.className = 'fav';
   const title = document.createElement('span'); title.className = 'title';
-  el.append(fav, title);
+  const audio = document.createElement('span'); audio.className = 'audio'; audio.title = 'Mute / unmute';
+  audio.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path class="w" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="x" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
+  const close = document.createElement('span'); close.className = 'close'; close.title = 'Close tab (Ctrl+W)';
+  close.innerHTML = '<svg viewBox="0 0 24 24"><path d="M7.5 7.5l9 9M16.5 7.5l-9 9"/></svg>';
+  el.append(fav, title, audio, close);
+  close.addEventListener('mousedown', (e) => { e.stopPropagation(); if (e.button === 0) api.cmd('close-tab', id); });
+  audio.addEventListener('mousedown', (e) => { e.stopPropagation(); if (e.button === 0) api.cmd('mute', id); });
 
   el.addEventListener('mousedown', (e) => {
     if (e.button === 0) api.cmd('activate', id);
@@ -145,6 +151,8 @@ function updateChip(el, t) {
   el.classList.toggle('active', t.id === state.activeId);
   el.classList.toggle('pinned', !!t.pinned);
   el.classList.toggle('loading', !!t.loading);
+  el.classList.toggle('audible', !!t.audible || !!t.muted);
+  el.classList.toggle('muted', !!t.muted);
   el.title = t.title + (t.url ? '\n' + t.url : '');
   const title = el.querySelector('.title');
   if (title.textContent !== t.title) title.textContent = t.title;
@@ -171,14 +179,18 @@ function updateChip(el, t) {
 // The highlight behind the active tab is one element that flies between tabs (spring animation).
 const glider = document.createElement('div');
 glider.className = 'tab-glider';
-const spring = { x: 0, w: 0, vx: 0, vw: 0, running: false, shown: false };
+const spring = { x: 0, y: 0, w: 0, h: 0, vx: 0, vy: 0, vw: 0, vh: 0, running: false, shown: false };
+function paintGlider() {
+  glider.style.transform = `translate(${spring.x.toFixed(2)}px, ${spring.y.toFixed(2)}px)`;
+  glider.style.width = Math.max(0, spring.w).toFixed(2) + 'px';
+  glider.style.height = Math.max(0, spring.h).toFixed(2) + 'px';
+}
 function moveGlider(instant) {
   const a = tabsEl.querySelector('.chip.active:not(.leaving)');
   if (!a) { glider.style.opacity = '0'; spring.shown = false; return; }
   if (!spring.shown || instant) {
-    spring.x = a.offsetLeft; spring.w = a.offsetWidth; spring.vx = spring.vw = 0; spring.shown = true;
-    glider.style.opacity = '1';
-    glider.style.transform = `translateX(${spring.x}px)`; glider.style.width = spring.w + 'px';
+    Object.assign(spring, { x: a.offsetLeft, y: a.offsetTop, w: a.offsetWidth, h: a.offsetHeight, vx: 0, vy: 0, vw: 0, vh: 0, shown: true });
+    glider.style.opacity = '1'; paintGlider();
   }
   if (spring.running) return;
   spring.running = true;
@@ -187,15 +199,18 @@ function moveGlider(instant) {
     const dt = Math.min(0.032, (now - last) / 1000); last = now;
     const el = tabsEl.querySelector('.chip.active:not(.leaving)');
     if (!el) { spring.running = false; return; }
-    const tx = el.offsetLeft, tw = el.offsetWidth;   // follow the chip while its width animates
-    const k = 520, d = 30;                             // stiffness / damping → slight overshoot
-    spring.vx += ((tx - spring.x) * k - spring.vx * d) * dt; spring.x += spring.vx * dt;
-    spring.vw += ((tw - spring.w) * k - spring.vw * d) * dt; spring.w += spring.vw * dt;
-    glider.style.transform = `translateX(${spring.x.toFixed(2)}px)`;
-    glider.style.width = Math.max(0, spring.w).toFixed(2) + 'px';
-    const settled = Math.abs(tx - spring.x) < 0.3 && Math.abs(tw - spring.w) < 0.3 && Math.abs(spring.vx) < 2 && Math.abs(spring.vw) < 2;
-    still = settled ? still + 1 : 0;
-    if (still > 6) { spring.running = false; spring.x = tx; spring.w = tw; glider.style.transform = `translateX(${tx}px)`; glider.style.width = tw + 'px'; return; }
+    const T = { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }; // follow the chip while it animates
+    const k = 520, d = 30;                                                                  // stiffness / damping → slight overshoot
+    let done = true;
+    for (const p of ['x', 'y', 'w', 'h']) {
+      const v = 'v' + p;
+      spring[v] += ((T[p] - spring[p]) * k - spring[v] * d) * dt;
+      spring[p] += spring[v] * dt;
+      if (Math.abs(T[p] - spring[p]) > 0.3 || Math.abs(spring[v]) > 2) done = false;
+    }
+    paintGlider();
+    still = done ? still + 1 : 0;
+    if (still > 6) { spring.running = false; Object.assign(spring, T); paintGlider(); return; }
     requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
@@ -264,12 +279,45 @@ function renderTabs() {
     moveGlider();
   }));
   moveGlider();
-  tabsEl.querySelector('.chip.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  revealActiveTab();
 }
+
+// keep the active tab in view by scrolling only the tab strip (scrollIntoView would also scroll the page)
+function revealActiveTab() {
+  const a = tabsEl.querySelector('.chip.active'); if (!a) return;
+  if (currentLayout === 'side') {
+    if (a.offsetTop < tabsEl.scrollTop) tabsEl.scrollTop = a.offsetTop - 4;
+    else if (a.offsetTop + a.offsetHeight > tabsEl.scrollTop + tabsEl.clientHeight) tabsEl.scrollTop = a.offsetTop + a.offsetHeight - tabsEl.clientHeight + 4;
+  } else {
+    if (a.offsetLeft < tabsEl.scrollLeft) tabsEl.scrollLeft = a.offsetLeft - 4;
+    else if (a.offsetLeft + a.offsetWidth > tabsEl.scrollLeft + tabsEl.clientWidth) tabsEl.scrollLeft = a.offsetLeft + a.offsetWidth - tabsEl.clientWidth + 4;
+  }
+}
+
+// ───── tab layout: on top or in a sidebar ─────
+let currentLayout = 'top';
+function applyLayout(layout) {
+  if (layout === currentLayout) return;
+  currentLayout = layout;
+  document.body.classList.toggle('vtabs', layout === 'side');
+  if (layout === 'side') {
+    $('#side-tabs-slot').replaceWith(tabsEl);
+    $('.row-top').insertBefore(form, $('.side.right'));
+  } else {
+    const slot = document.createElement('div'); slot.id = 'side-tabs-slot';
+    tabsEl.replaceWith(slot);
+    $('.row-top').insertBefore(tabsEl, $('.side.right'));
+    $('.row-address').appendChild(form);
+  }
+  requestAnimationFrame(() => moveGlider(true));
+}
+$('#side-new').onclick = () => api.cmd('new-tab');
+$('#btn-tabsearch').onclick = () => api.cmd('palette');
+$('#btn-shield').onclick = () => api.cmd('shield-toggle');
 function clearDrop() { tabsEl.querySelectorAll('.drop-before,.drop-after').forEach(c => c.classList.remove('drop-before', 'drop-after')); }
 
 // mouse wheel over tabs scrolls horizontally
-tabsEl.addEventListener('wheel', (e) => { tabsEl.scrollLeft += e.deltaY + e.deltaX; }, { passive: true });
+tabsEl.addEventListener('wheel', (e) => { if (currentLayout === 'top') tabsEl.scrollLeft += e.deltaY + e.deltaX; }, { passive: true });
 // double-click on empty strip → new tab
 tabsEl.addEventListener('dblclick', (e) => { if (e.target === tabsEl) api.cmd('new-tab'); });
 
@@ -282,6 +330,15 @@ function render() {
   document.body.classList.toggle('maximized', !!state.maximized);
   document.body.classList.toggle('downloading', !!state.downloading);
   document.body.dataset.theme = state.theme || 'dim';
+  applyLayout(state.tabLayout || 'top');
+  const sh = state.shield, shb = $('#btn-shield');
+  shb.hidden = !sh || !sh.available;
+  if (sh) {
+    shb.classList.toggle('off', !sh.on);
+    $('#shield-count').textContent = sh.on && sh.count ? (sh.count > 99 ? '99+' : sh.count) : '';
+    shb.title = sh.on ? `Shield: ${sh.count} ads & trackers blocked on ${sh.host}. Click to allow ads on this site.` : `Shield is off for ${sh.host}. Click to turn it on.`;
+  }
+  $('#ext-actions').hidden = !state.hasExtensions;
   $('#btn-downloads').hidden = !state.hasDownloads;
   const star = $('#btn-star');
   star.hidden = !/^https?:/.test(t?.url || '');
@@ -330,3 +387,4 @@ function maybeHideToolbar() {
 }
 
 addEventListener('resize', () => moveGlider(true));
+tabsEl.addEventListener('scroll', () => {}, { passive: true });

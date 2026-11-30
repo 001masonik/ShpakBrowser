@@ -132,6 +132,10 @@
         <div class="card">
           <div class="themes" id="themes"></div>
           <div class="row">
+            <div class="text"><div class="title">Tabs</div><div class="desc">On top, or in a sidebar on the left (easier with lots of tabs)</div></div>
+            <div class="seg" id="layout-seg"><button data-l="top">On top</button><button data-l="side">Sidebar</button></div>
+          </div>
+          <div class="row">
             <div class="text"><div class="title">Show frequently visited sites</div><div class="desc">On the new tab page</div></div>
             <label class="switch"><input type="checkbox" data-set="showTopSites"><span></span></label>
           </div>
@@ -243,8 +247,10 @@
 
       <section id="bookmarks">
         <h2>Bookmarks</h2>
-        <input class="search" id="bm-search" placeholder="Search bookmarks">
-        <div class="card"><div class="list" id="bm-list"></div></div>
+        <div class="card"><div class="row">
+          <div class="text"><div class="title">Bookmark manager</div><div class="desc" id="bm-desc"></div></div>
+          <button class="primary" id="bm-open">Open</button>
+        </div></div>
       </section>
 
       <section id="downloads">
@@ -259,8 +265,7 @@
             <label class="switch"><input type="checkbox" data-set="askDownload"><span></span></label>
           </div>
         </div>
-        <div class="card" style="margin-top:12px"><div class="list" id="dl-list"></div></div>
-        <div style="text-align:right;margin-top:8px"><button class="link" id="dl-clear">Clear list</button></div>
+        <div style="text-align:right;margin-top:8px"><button class="link" id="dl-open">Show downloads</button></div>
       </section>
 
       <section id="privacy">

@@ -13,7 +13,7 @@ const SEARCH_ENGINES = {
 
 const SYNCED_SETTINGS = ['theme', 'searchEngine', 'startup', 'showTopSites', 'showBookmarksOnNewTab',
   'clockStyle', 'clock24', 'clockSeconds', 'showDate', 'ntSearch',
-  'islandEnabled', 'islandMedia', 'islandDownloads', 'islandToasts'];
+  'islandEnabled', 'islandMedia', 'islandDownloads', 'islandToasts', 'tabLayout', 'adblock'];
 
 const DEFAULT_SETTINGS = {
   theme: 'dim',              // dim | dark | light
@@ -31,6 +31,9 @@ const DEFAULT_SETTINGS = {
   ntImage: null,             // file name inside userData
   ntSearch: true,
   autoUpdate: true,
+  tabLayout: 'top',          // top | side
+  adblock: true,
+  adblockAllow: [],          // hostnames where the blocker is off
   sitePermissions: {},       // "origin|kind" -> true (allowed) / false (blocked)
   islandEnabled: true,
   islandMedia: true,
@@ -62,7 +65,8 @@ const store = {
   settings: { ...DEFAULT_SETTINGS },
   bookmarks: [],   // [{url,title,folder,added}]
   bookmarksUpdatedAt: 0,
-  history: [],     // [{url,title,count,last}]
+  history: [],     // [{url,title,count,last}]  — aggregated, for suggestions / top sites
+  visits: [],      // [{url,title,t}]           — every visit, newest last, for the History page
   downloads: [],   // [{id,url,filename,path,state,received,total,started}]
   listeners: new Set(),
 
@@ -72,6 +76,7 @@ const store = {
     this.bookmarks = Array.isArray(b) ? b : b.items || [];
     this.bookmarksUpdatedAt = b.updatedAt || 0;
     this.history = readJson('history.json', []);
+    this.visits = readJson('visits.json', []);
     this.downloads = readJson('downloads.json', []).map(d => d.state === 'progressing' ? { ...d, state: 'interrupted' } : d);
   },
   onChange(fn) { this.listeners.add(fn); },
@@ -117,21 +122,41 @@ const store = {
   },
 
   // ── history
-  saveHistory: debounce(function () { writeJson('history.json', store.history); }, 1500),
+  saveHistory: debounce(function () { writeJson('history.json', store.history); writeJson('visits.json', store.visits); }, 1500),
   recordVisit(url, title) {
     if (!/^https?:/.test(url)) return;
     let h = this.history.find(x => x.url === url);
     if (!h) { h = { url, title: title || url, count: 0, last: 0 }; this.history.push(h); }
     h.count++; h.last = Date.now();
     if (title) h.title = title;
+    const lastV = this.visits[this.visits.length - 1];
+    if (!lastV || lastV.url !== url || Date.now() - lastV.t > 30_000) this.visits.push({ url, title: title || url, t: Date.now() });
+    if (this.visits.length > 25_000) this.visits.splice(0, this.visits.length - 20_000);
     if (this.history.length > 3000) { this.history.sort((a, b) => b.last - a.last); this.history.length = 3000; }
     this.saveHistory();
   },
   updateTitle(url, title) {
     const h = this.history.find(x => x.url === url);
     if (h && title) { h.title = title; this.saveHistory(); }
+    for (let i = this.visits.length - 1, n = 0; i >= 0 && n < 5; i--, n++) if (this.visits[i].url === url && title) { this.visits[i].title = title; break; }
   },
-  clearHistory() { this.history = []; this.saveHistory.now(); },
+  clearHistory() { this.history = []; this.visits = []; this.saveHistory.now(); this.emit('history'); },
+  queryVisits({ q = '', before = Infinity, limit = 200 } = {}) {
+    q = String(q).trim().toLowerCase();
+    const out = [];
+    for (let i = this.visits.length - 1; i >= 0 && out.length < limit; i--) {
+      const v = this.visits[i];
+      if (v.t >= before) continue;
+      if (q && !(v.title || '').toLowerCase().includes(q) && !v.url.toLowerCase().includes(q)) continue;
+      out.push(v);
+    }
+    return out;
+  },
+  removeVisit(url, t) {
+    this.visits = this.visits.filter(v => !(v.url === url && (t == null || v.t === t)));
+    if (!this.visits.some(v => v.url === url)) this.history = this.history.filter(h => h.url !== url);
+    this.saveHistory(); this.emit('history');
+  },
   topSites(n = 8) {
     const byHost = new Map();
     for (const h of this.history) {

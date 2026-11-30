@@ -14,3 +14,8 @@ contextBridge.exposeInMainWorld('shpak', {
   paletteChoose: (item, alt) => ipcRenderer.send('palette:choose', item, alt),
   paletteClose: () => ipcRenderer.send('palette:close')
 });
+
+// The toolbar (the only unsandboxed UI page) also hosts Chrome extension buttons.
+if (!process.sandboxed && /\/ui\/index\.html$/.test(location.pathname.replace(/\\/g, '/'))) {
+  try { require('electron-chrome-extensions/browser-action').injectBrowserAction(); } catch (e) { console.warn('browser actions', e.message); }
+}
