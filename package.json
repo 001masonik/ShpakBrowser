@@ -15,6 +15,7 @@
     "type": "git",
     "url": "https://github.com/001masonik/ShpakBrowser.git"
   },
+  "homepage": "https://github.com/001masonik/ShpakBrowser",
   "devDependencies": {
     "electron": "^45.5.0",
     "electron-builder": "^26.0.0"
@@ -22,11 +23,37 @@
   "build": {
     "appId": "dev.shpak.browser",
     "productName": "Shpak Browser",
-    "files": ["src/**/*", "build/icon.png", "package.json"],
-    "directories": { "output": "dist", "buildResources": "build" },
-    "mac": { "category": "public.app-category.productivity", "target": ["dmg"] },
-    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.png" },
-    "linux": { "target": ["AppImage"] },
+    "files": [
+      "src/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        "dmg"
+      ]
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ]
+    },
     "nsis": {
       "oneClick": false,
       "perMachine": false,

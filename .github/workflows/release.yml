@@ -1,10 +1,12 @@
-# Builds the Windows installer and publishes it as a GitHub Release when a version tag is pushed.
-# Release flow: bump "version" in package.json → commit → git tag v0.6.1 → git push --tags
+# Builds the Windows installer and publishes it as a GitHub Release.
+# Release flow: bump "version" in package.json and push to main — that's it.
+# If a release for that version already exists, the job does nothing.
 name: Release
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: ['package.json']
   workflow_dispatch:
 
 permissions:
@@ -21,23 +23,33 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Check tag matches package.json
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Is this version already released?
+        id: check
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           V=$(node -p "require('./package.json').version")
-          [ "v$V" = "${GITHUB_REF_NAME}" ] || { echo "Tag ${GITHUB_REF_NAME} != package.json v$V"; exit 1; }
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release v$V already exists — nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install dependencies
+        if: steps.check.outputs.skip != 'true'
+        run: npm ci
 
       - name: Package app
+        if: steps.check.outputs.skip != 'true'
         run: npx electron-builder --win dir --x64 --publish never
 
       - name: Install NSIS
+        if: steps.check.outputs.skip != 'true'
         run: choco install nsis -y --no-progress
 
       - name: Build installer
+        if: steps.check.outputs.skip != 'true'
         shell: pwsh
         run: |
           $v = node -p "require('./package.json').version"
@@ -48,9 +60,11 @@ jobs:
           "VERSION=$v" >> $env:GITHUB_ENV
 
       - name: Publish release
+        if: steps.check.outputs.skip != 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
           name: Shpak Browser ${{ env.VERSION }}
           files: dist/ShpakBrowser-Setup-${{ env.VERSION }}.exe
           generate_release_notes: true
