@@ -9,7 +9,7 @@ if (isSettings) {
     'settings:get', 'settings:set', 'bookmark:remove', 'bookmark:open', 'history:clear',
     'privacy:clear-cookies', 'privacy:clear-cache', 'downloads:open', 'downloads:show', 'downloads:clear',
     'downloads:choose-dir', 'sync:choose-folder', 'sync:now', 'sync:disable', 'import:chrome', 'import:file', 'open-external',
-    'newtab:choose-image', 'update:check', 'update:install'
+    'newtab:choose-image', 'update:check', 'update:install', 'perm:reset'
   ]);
   const EVENTS = new Set(['settings:update', 'settings:theme', 'settings:section']);
   contextBridge.exposeInMainWorld('shpakInternal', {

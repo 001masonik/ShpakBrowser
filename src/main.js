@@ -551,6 +551,7 @@ function runCommand(cmd, ...args) {
       else if (u.status === 'error') islandToast('bell', 'Update check failed');
     }); break;
     case 'update-install': if (updater.install()) app.quit(); break;
+    case 'perm-answer': answerPermission(Number(args[0]), args[1] === true || args[1] === 'true'); break;
     case 'open-file': if (store.downloads.some(d => d.path === args[0])) shell.openPath(args[0]); break;
     case 'devtools': t?.wc.toggleDevTools(); break;
     case 'win-min': win.minimize(); break;
@@ -714,22 +715,19 @@ function setupDownloads(ses) {
 function setupPermissions(ses) {
   const alwaysAllow = new Set(['fullscreen', 'clipboard-sanitized-write', 'pointerLock']);
   const ask = new Set(['media', 'geolocation', 'notifications', 'midi', 'clipboard-read', 'display-capture']);
-  const decided = new Map();
 
-  ses.setPermissionRequestHandler(async (_wc, permission, callback, details) => {
+  ses.setPermissionRequestHandler((wc, permission, callback, details) => {
     if (alwaysAllow.has(permission)) return callback(true);
     if (!ask.has(permission) || !win) return callback(false);
     let origin = '';
     try { origin = new URL(details.requestingUrl).origin; } catch { return callback(false); }
-    const key = `${origin}|${permission}`;
-    if (decided.has(key)) return callback(decided.get(key));
-    const what = permission === 'media' ? (details.mediaTypes || []).join(' & ') || 'camera/microphone' : permission;
-    const { response } = await dialog.showMessageBox(win, {
-      type: 'question', buttons: ['Allow', 'Block'], defaultId: 1, cancelId: 1,
-      message: `${origin} wants to use: ${what}`
-    });
-    decided.set(key, response === 0);
-    callback(response === 0);
+    const kind = permission === 'media'
+      ? ((details.mediaTypes || []).includes('video') ? ((details.mediaTypes || []).includes('audio') ? 'camera-mic' : 'camera') : 'mic')
+      : permission;
+    const key = `${origin}|${kind}`;
+    const saved = store.settings.sitePermissions?.[key];
+    if (typeof saved === 'boolean') return callback(saved);
+    askPermission(wc, origin, kind, key, callback);
   });
 
   // Google sign-in: also send the Firefox UA in headers for accounts.google.com
@@ -808,6 +806,11 @@ H('newtab:choose-image', async () => {
   store.setSetting('ntBackground', 'image');
   return true;
 });
+H('perm:reset', (key) => {
+  const sp = { ...(store.settings.sitePermissions || {}) };
+  if (key) delete sp[key]; else for (const k of Object.keys(sp)) delete sp[k];
+  store.setSetting('sitePermissions', sp); return true;
+});
 H('newtab:wallpaper-url', () => wallpaperUrl());
 H('update:check', () => updater.check());
 H('update:install', () => { if (updater.install()) setTimeout(() => app.quit(), 100); return true; });
@@ -835,7 +838,7 @@ store.onChange((what) => {
 // currently is (island-size) so it never blocks clicks outside the pill.
 let islandView = null;
 let islandSize = { w: 0, h: 0 };
-const island = { media: null, mediaTabId: null, dismissed: false, toast: null, timer: null, timerHandle: null };
+const island = { media: null, mediaTabId: null, dismissed: false, toast: null, timer: null, timerHandle: null, prompts: [] };
 
 function createIsland() {
   islandView = new WebContentsView({
@@ -850,7 +853,7 @@ function createIsland() {
 }
 function islandLayout() {
   if (!islandView || !win) return;
-  const show = store.settings.islandEnabled && !htmlFullscreen && islandSize.w > 0;
+  const show = (store.settings.islandEnabled || island.prompts.length > 0) && !htmlFullscreen && islandSize.w > 0;
   islandView.setVisible(show);
   if (!show) return;
   const [w] = win.getContentSize();
@@ -864,8 +867,50 @@ function pushIsland() {
     media: store.settings.islandMedia && !island.dismissed ? island.media : null,
     download: dl ? { filename: dl.filename, received: dl.received, total: dl.total } : null,
     toast: store.settings.islandToasts ? island.toast : null,
+    prompt: island.prompts[0] ? (({ id, host, icon, text }) => ({ id, host, icon, text, more: island.prompts.length - 1 }))(island.prompts[0]) : null,
     timer: island.timer ? { end: island.timer.end, duration: island.timer.duration, left: island.timer.left } : null
   });
+}
+
+// ── permission prompts (shown in the island instead of a system dialog)
+const PERM_TEXT = {
+  geolocation: ['pin', 'wants to know your location'],
+  notifications: ['bell', 'wants to show notifications'],
+  camera: ['camera', 'wants to use your camera'],
+  mic: ['mic', 'wants to use your microphone'],
+  'camera-mic': ['camera', 'wants to use your camera and microphone'],
+  'clipboard-read': ['clipboard', 'wants to see text you copied'],
+  midi: ['midi', 'wants to use your MIDI devices'],
+  'display-capture': ['screen', 'wants to share your screen']
+};
+let promptSeq = 0;
+function askPermission(wc, origin, kind, key, callback) {
+  const pending = island.prompts.find(p => p.key === key && p.wcId === wc.id);
+  if (pending) { pending.callbacks.push(callback); return; }
+  const [icon, text] = PERM_TEXT[kind] || ['bell', `wants to use: ${kind}`];
+  const p = { id: ++promptSeq, key, origin, host: origin.replace(/^https?:\/\//, '').replace(/^www\./, ''), icon, text, wcId: wc.id, callbacks: [callback] };
+  island.prompts.push(p);
+  // a page that goes away (closed / navigated) gets an automatic "no"
+  const cancel = () => answerPermission(p.id, false, { remember: false });
+  const onNav = (d) => { if (d.isMainFrame && !d.isSameDocument) cancel(); };
+  wc.once('destroyed', cancel);
+  wc.on('did-start-navigation', onNav);
+  p.cleanup = () => { if (!wc.isDestroyed()) { wc.off('did-start-navigation', onNav); wc.off('destroyed', cancel); } };
+  const t = [...tabs.values()].find(x => x.wc === wc);
+  if (t && t.id !== activeId) islandToast('bell', `${p.host} is asking for permission`);
+  pushIsland();
+}
+function answerPermission(id, allow, { remember = true } = {}) {
+  const i = island.prompts.findIndex(p => p.id === id);
+  if (i < 0) return;
+  const [p] = island.prompts.splice(i, 1);
+  p.cleanup?.();
+  if (remember) {
+    store.settings.sitePermissions = { ...(store.settings.sitePermissions || {}), [p.key]: !!allow };
+    store.saveSettings(); broadcastSoon();
+  }
+  for (const cb of p.callbacks) try { cb(!!allow); } catch {}
+  pushIsland();
 }
 
 let toastTimer = null;

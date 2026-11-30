@@ -27,6 +27,11 @@ const I = {
   download: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg>',
   sync: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9"/><path d="M18.5 3v4.2h-4.2M5.5 21v-4.2h4.2"/></svg>',
   timer: '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M10 2.5h4"/></svg>',
+  camera: '<svg viewBox="0 0 24 24"><rect x="3" y="7" width="13" height="10" rx="2.5"/><path d="M16 10.5l5-3v9l-5-3z"/></svg>',
+  mic: '<svg viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></svg>',
+  clipboard: '<svg viewBox="0 0 24 24"><rect x="5.5" y="5" width="13" height="16" rx="2"/><path d="M9 5V3.5h6V5"/></svg>',
+  midi: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 6v7M12 6v7M16 6v7"/></svg>',
+  screen: '<svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/></svg>',
   bell: '<svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"/></svg>'
 };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -45,6 +50,7 @@ const ring = (p) => {
 
 // ───── pick what to show ─────
 function primary() {
+  if (S.prompt) return 'prompt';
   if (!S.enabled) return null;
   if (S.toast) return 'toast';
   if (S.media) return 'media';
@@ -54,12 +60,14 @@ function primary() {
 }
 function secondary(p) {
   if (!S.enabled) return null;
+  if (p === 'prompt') return null;
   if (p === 'media' || p === 'toast') return S.download ? 'download' : S.timer ? 'timer' : null;
   if (p === 'download' && S.timer) return 'timer';
   return null;
 }
 
 function sizeFor(mode, exp) {
+  if (mode === 'prompt') return [380, 122];
   if (mode === 'media') return exp ? [384, 172] : [236, 36];
   if (mode === 'timer') return exp ? [330, 84] : [150, 36];
   if (mode === 'download') return [270, 36];
@@ -75,6 +83,16 @@ function sizeFor(mode, exp) {
 
 // ───── build content ─────
 function build(mode, exp) {
+  if (mode === 'prompt') {
+    const p = S.prompt;
+    return `<div class="prompt">
+      <div class="phead"><div class="pico">${I[p.icon] || I.bell}</div>
+        <div class="ptext"><div class="ph">${esc(p.host)}</div><div class="ps">${esc(p.text)}</div></div>
+        ${p.more ? `<div class="pmore">+${p.more}</div>` : ''}</div>
+      <div class="pbtns"><div class="pbtn" data-a="perm-answer" data-arg="${p.id}" data-arg2="false">Block</div>
+        <div class="pbtn primary" data-a="perm-answer" data-arg="${p.id}" data-arg2="true">Allow</div></div>
+    </div>`;
+  }
   if (mode === 'media') {
     const m = S.media, art = m.art || m.favicon;
     if (!exp) return `<div class="compact"><div class="art" style="background-image:${art ? css(art) : 'none'}"></div>
@@ -147,7 +165,7 @@ function report(w, h) {
 function render() {
   const mode = primary();
   if (!['media', 'timer'].includes(mode)) expanded = false;
-  const key = mode ? `${mode}:${expanded ? 1 : 0}:${mode === 'toast' ? S.toast.id : ''}` : '';
+  const key = mode ? `${mode}:${expanded ? 1 : 0}:${mode === 'toast' ? S.toast.id : mode === 'prompt' ? S.prompt.id : ''}` : '';
   const sec = secondary(mode);
 
   if (key !== viewKey) {
@@ -188,7 +206,7 @@ pill.addEventListener('mouseleave', () => {
 });
 pill.addEventListener('click', (e) => {
   const a = e.target.closest('[data-a]');
-  if (a) { api.cmd(a.dataset.a, a.dataset.arg); return; }
+  if (a) { api.cmd(a.dataset.a, a.dataset.arg, a.dataset.arg2); return; }
   const track = e.target.closest('[data-f="track"]');
   if (track && S.media?.duration) {
     const r = track.getBoundingClientRect();

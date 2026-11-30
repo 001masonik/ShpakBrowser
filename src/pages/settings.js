@@ -148,6 +148,19 @@ function render() {
     dl.appendChild(it);
   });
 
+  const PK = { geolocation: 'Location', notifications: 'Notifications', camera: 'Camera', mic: 'Microphone', 'camera-mic': 'Camera & microphone',
+    'clipboard-read': 'Clipboard', midi: 'MIDI devices', 'display-capture': 'Screen sharing' };
+  const pl = $('#perm-list'); pl.textContent = '';
+  const perms = Object.entries(snap.settings.sitePermissions || {});
+  if (!perms.length) pl.appendChild(el('div', 'empty', 'No sites have asked yet'));
+  perms.forEach(([key, allowed]) => {
+    const [origin, kind] = key.split('|');
+    const it = el('div', 'item'); const tx = el('div', 'text');
+    tx.append(el('div', 't', origin.replace(/^https?:\/\//, '')), el('div', 'u', `${PK[kind] || kind} · ${allowed ? 'Allowed' : 'Blocked'}`));
+    const r = el('button', 'link', 'Reset'); r.onclick = () => api.invoke('perm:reset', key);
+    it.append(tx, r); pl.appendChild(it);
+  });
+  $('#perm-reset').onclick = () => api.invoke('perm:reset');
   $('#hist-desc').textContent = `${snap.historyCount} page${snap.historyCount === 1 ? '' : 's'} in history`;
   $('#v-app').textContent = snap.versions.app;
   const u = snap.update || {}, btn = $('#up-btn'), bar = $('#up-bar');

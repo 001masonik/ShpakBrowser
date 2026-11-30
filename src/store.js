@@ -31,6 +31,7 @@ const DEFAULT_SETTINGS = {
   ntImage: null,             // file name inside userData
   ntSearch: true,
   autoUpdate: true,
+  sitePermissions: {},       // "origin|kind" -> true (allowed) / false (blocked)
   islandEnabled: true,
   islandMedia: true,
   islandDownloads: true,
