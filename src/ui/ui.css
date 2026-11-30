@@ -64,6 +64,7 @@ body.maximized #wc-max .i-max { display: none; }
 
 /* ───── tabs ───── */
 #tabs {
+  position: relative;
   flex: 1 1 auto; min-width: 0; height: 100%;
   display: flex; align-items: center; justify-content: center; gap: 2px;
   overflow-x: auto; scrollbar-width: none;
@@ -74,11 +75,21 @@ body.maximized #wc-max .i-max { display: none; }
   height: 26px; min-width: 26px; max-width: 26px;
   display: flex; align-items: center; justify-content: center; gap: 7px; padding: 0 5px;
   border-radius: 999px; color: var(--muted); border: 1px solid transparent;
-  transition: background .15s, max-width .25s ease, border-color .15s;
-  overflow: hidden;
+  transition: background .15s, max-width .32s cubic-bezier(.2,.9,.3,1.15), padding .32s cubic-bezier(.2,.9,.3,1.15),
+    border-color .15s, opacity .22s ease, transform .3s cubic-bezier(.2,.9,.3,1.2), margin .26s ease;
+  overflow: hidden; z-index: 1;
+}
+.chip.entering, .chip.leaving { max-width: 0 !important; min-width: 0; padding: 0 !important; opacity: 0; transform: scale(.4); margin: 0 -2px; }
+.tab-glider {
+  position: absolute; left: 0; top: 50%; height: 26px; margin-top: -13px; width: 0; opacity: 0;
+  border-radius: 999px; pointer-events: none; z-index: 0; will-change: transform, width;
+  background: var(--glass-fill); border: 1px solid var(--glass-edge-soft); box-sizing: border-box;
+  box-shadow: inset 0 1px 0 var(--glass-hi), 0 2px 10px rgba(0,0,0,.18);
+  transition: opacity .2s;
 }
 .chip:hover { background: var(--hover); }
-.chip.active { background: var(--glass-fill); border-color: var(--glass-edge-soft); color: var(--fg); box-shadow: inset 0 1px 0 var(--glass-hi), 0 2px 10px rgba(0,0,0,.18); }
+.chip.active { color: var(--fg); }
+.chip.active:hover { background: transparent; }
 .chip.active:not(.pinned) { max-width: 200px; padding: 0 12px 0 5px; justify-content: flex-start; }
 .chip .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: none; }
 .chip.active:not(.pinned) .title { display: block; }

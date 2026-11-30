@@ -93,7 +93,8 @@ function createTab(url = NEWTAB, opts = {}) {
   const view = new WebContentsView({
     webPreferences: {
       sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: true,
-      ...(internal ? { preload: path.join(__dirname, 'internal-preload.js') } : {})
+      preload: path.join(__dirname, internal ? 'internal-preload.js' : 'page-preload.js'),
+      nodeIntegrationInSubFrames: !internal // run the passkey fix inside iframes too (no Node is exposed)
     }
   });
   view.setBackgroundColor(THEMES[theme()].bg);
@@ -560,10 +561,24 @@ function runCommand(cmd, ...args) {
   }
 }
 
+const CODE_KEYS = {
+  Comma: ',', Period: '.', Slash: '/', BracketLeft: '[', BracketRight: ']', Equal: '=', Minus: '-',
+  NumpadAdd: '+', NumpadSubtract: '-', Semicolon: ';', Quote: "'", Backquote: '`', Backslash: '\\'
+};
+function keyOf(input) {
+  const c = input.code || '';
+  if (/^Key[A-Z]$/.test(c)) return c.slice(3).toLowerCase();
+  if (/^Digit\d$/.test(c)) return c.slice(5);
+  if (/^Numpad\d$/.test(c)) return c.slice(6);
+  if (CODE_KEYS[c]) return CODE_KEYS[c];
+  return String(input.key || '').toLowerCase();
+}
+
 function handleShortcut(input) {
   if (input.type !== 'keyDown') return false;
   const mod = IS_MAC ? input.meta : input.control;
-  const k = input.key.toLowerCase();
+  // Use the physical key so shortcuts work on any keyboard layout (Ukrainian «е» is still T).
+  const k = keyOf(input);
   const S = input.shift;
   const map = [
     [mod && !S && k === 't', () => runCommand('new-tab')],
@@ -1109,4 +1124,4 @@ app.on('before-quit', () => {
 });
 app.on('window-all-closed', () => app.quit());
 
-module.exports = { runCommand, serialize, getWin: () => win, store };
+module.exports = { handleShortcut, runCommand, serialize, getWin: () => win, store };

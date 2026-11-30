@@ -103,45 +103,28 @@ function searchQueryOf(url) {
 const tabsEl = $('#tabs');
 let dragId = null;
 
-function chipFor(t) {
+const chips = new Map(); // tab id -> chip element (kept between renders so CSS can animate)
+
+function createChip(id) {
   const el = document.createElement('div');
-  el.className = 'chip' + (t.id === state.activeId ? ' active' : '') + (t.pinned ? ' pinned' : '') + (t.loading ? ' loading' : '');
-  el.title = t.title + (t.url ? '\n' + t.url : '');
+  el.className = 'chip entering';
   el.draggable = true;
-  el.dataset.id = t.id;
-
-  const fav = document.createElement('div');
-  fav.className = 'fav';
-  const letter = () => {
-    fav.classList.add('letter');
-    let ch = '•';
-    try { ch = new URL(t.url).hostname.replace(/^www\./, '')[0].toUpperCase(); } catch { ch = (t.title || '+')[0].toUpperCase(); }
-    fav.textContent = t.url ? ch : '+';
-  };
-  if (t.favicon) {
-    const img = new Image();
-    img.onload = () => { fav.style.backgroundImage = `url("${t.favicon.replace(/"/g, '%22')}")`; };
-    img.onerror = letter;
-    img.src = t.favicon;
-  } else letter();
-  el.appendChild(fav);
-
-  const title = document.createElement('span');
-  title.className = 'title';
-  title.textContent = t.title;
-  el.appendChild(title);
+  el.dataset.id = id;
+  const fav = document.createElement('div'); fav.className = 'fav';
+  const title = document.createElement('span'); title.className = 'title';
+  el.append(fav, title);
 
   el.addEventListener('mousedown', (e) => {
-    if (e.button === 0) api.cmd('activate', t.id);
-    if (e.button === 1) { e.preventDefault(); api.cmd('close-tab', t.id); }
+    if (e.button === 0) api.cmd('activate', id);
+    if (e.button === 1) { e.preventDefault(); api.cmd('close-tab', id); }
   });
-  el.addEventListener('contextmenu', (e) => { e.preventDefault(); api.cmd('tab-menu', t.id); });
+  el.addEventListener('contextmenu', (e) => { e.preventDefault(); api.cmd('tab-menu', id); });
 
   // drag to reorder
-  el.addEventListener('dragstart', (e) => { dragId = t.id; el.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
+  el.addEventListener('dragstart', (e) => { dragId = id; el.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
   el.addEventListener('dragend', () => { dragId = null; clearDrop(); el.classList.remove('dragging'); });
   el.addEventListener('dragover', (e) => {
-    if (dragId == null || dragId === t.id) return;
+    if (dragId == null || dragId === id) return;
     e.preventDefault();
     clearDrop();
     const r = el.getBoundingClientRect();
@@ -149,14 +132,139 @@ function chipFor(t) {
   });
   el.addEventListener('drop', (e) => {
     e.preventDefault();
-    if (dragId == null || dragId === t.id) return;
+    if (dragId == null || dragId === id) return;
     const after = el.classList.contains('drop-after');
-    const ids = state.tabs.map(x => x.id).filter(id => id !== dragId);
-    let idx = ids.indexOf(t.id) + (after ? 1 : 0);
-    api.cmd('move-tab', dragId, idx);
+    const ids = state.tabs.map(x => x.id).filter(x => x !== dragId);
+    api.cmd('move-tab', dragId, ids.indexOf(id) + (after ? 1 : 0));
     clearDrop();
   });
   return el;
+}
+
+function updateChip(el, t) {
+  el.classList.toggle('active', t.id === state.activeId);
+  el.classList.toggle('pinned', !!t.pinned);
+  el.classList.toggle('loading', !!t.loading);
+  el.title = t.title + (t.url ? '\n' + t.url : '');
+  const title = el.querySelector('.title');
+  if (title.textContent !== t.title) title.textContent = t.title;
+
+  const fav = el.querySelector('.fav');
+  const favKey = (t.favicon || '') + '|' + (t.url || '');
+  if (fav.dataset.k === favKey) return;
+  fav.dataset.k = favKey;
+  const letter = () => {
+    fav.style.backgroundImage = '';
+    fav.classList.add('letter');
+    let ch = '•';
+    try { ch = new URL(t.url).hostname.replace(/^www\./, '')[0].toUpperCase(); } catch { ch = (t.title || '+')[0].toUpperCase(); }
+    fav.textContent = t.url ? ch : '+';
+  };
+  if (t.favicon) {
+    const img = new Image();
+    img.onload = () => { if (fav.dataset.k !== favKey) return; fav.classList.remove('letter'); fav.textContent = ''; fav.style.backgroundImage = `url("${t.favicon.replace(/"/g, '%22')}")`; };
+    img.onerror = () => { if (fav.dataset.k === favKey) letter(); };
+    img.src = t.favicon;
+  } else letter();
+}
+
+// The highlight behind the active tab is one element that flies between tabs (spring animation).
+const glider = document.createElement('div');
+glider.className = 'tab-glider';
+const spring = { x: 0, w: 0, vx: 0, vw: 0, running: false, shown: false };
+function moveGlider(instant) {
+  const a = tabsEl.querySelector('.chip.active:not(.leaving)');
+  if (!a) { glider.style.opacity = '0'; spring.shown = false; return; }
+  if (!spring.shown || instant) {
+    spring.x = a.offsetLeft; spring.w = a.offsetWidth; spring.vx = spring.vw = 0; spring.shown = true;
+    glider.style.opacity = '1';
+    glider.style.transform = `translateX(${spring.x}px)`; glider.style.width = spring.w + 'px';
+  }
+  if (spring.running) return;
+  spring.running = true;
+  let last = performance.now(), still = 0;
+  const step = (now) => {
+    const dt = Math.min(0.032, (now - last) / 1000); last = now;
+    const el = tabsEl.querySelector('.chip.active:not(.leaving)');
+    if (!el) { spring.running = false; return; }
+    const tx = el.offsetLeft, tw = el.offsetWidth;   // follow the chip while its width animates
+    const k = 520, d = 30;                             // stiffness / damping → slight overshoot
+    spring.vx += ((tx - spring.x) * k - spring.vx * d) * dt; spring.x += spring.vx * dt;
+    spring.vw += ((tw - spring.w) * k - spring.vw * d) * dt; spring.w += spring.vw * dt;
+    glider.style.transform = `translateX(${spring.x.toFixed(2)}px)`;
+    glider.style.width = Math.max(0, spring.w).toFixed(2) + 'px';
+    const settled = Math.abs(tx - spring.x) < 0.3 && Math.abs(tw - spring.w) < 0.3 && Math.abs(spring.vx) < 2 && Math.abs(spring.vw) < 2;
+    still = settled ? still + 1 : 0;
+    if (still > 6) { spring.running = false; spring.x = tx; spring.w = tw; glider.style.transform = `translateX(${tx}px)`; glider.style.width = tw + 'px'; return; }
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function renderTabs() {
+  // FLIP: remember where existing chips were
+  const before = new Map();
+  for (const [id, el] of chips) before.set(id, el.getBoundingClientRect().left);
+
+  const live = new Set(state.tabs.map(t => t.id));
+  // closing tabs shrink away
+  for (const [id, el] of chips) {
+    if (live.has(id)) continue;
+    chips.delete(id);
+    el.classList.add('leaving'); el.classList.remove('active');
+    el.style.pointerEvents = 'none';
+    setTimeout(() => { el.remove(); moveGlider(); }, 260);
+  }
+
+  const seq = [];
+  let sawPinned = false, sep = tabsEl.querySelector('.tabs-sep');
+  state.tabs.forEach(t => {
+    if (sawPinned && !t.pinned) {
+      if (!sep) { sep = document.createElement('div'); sep.className = 'tabs-sep'; }
+      seq.push(sep); sawPinned = false;
+    }
+    if (t.pinned) sawPinned = true;
+    let el = chips.get(t.id);
+    if (!el) { el = createChip(t.id); chips.set(t.id, el); }
+    updateChip(el, t);
+    seq.push(el);
+  });
+  if (sep && !seq.includes(sep)) { sep.remove(); sep = null; }
+  let add = tabsEl.querySelector('.tab-add');
+  if (!add) {
+    add = document.createElement('button');
+    add.className = 'tab-add'; add.title = 'New tab (Ctrl+T)';
+    add.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg>';
+    add.onclick = () => api.cmd('new-tab');
+  }
+  seq.push(add);
+  if (!glider.parentNode) tabsEl.prepend(glider);
+
+  // put elements in order (leaving chips stay where they are until removed)
+  let ref = glider;
+  for (const node of seq) {
+    if (ref.nextSibling !== node) tabsEl.insertBefore(node, ref.nextSibling);
+    ref = node;
+    while (ref.nextSibling && ref.nextSibling.classList?.contains('leaving')) ref = ref.nextSibling;
+  }
+
+  // FLIP: slide moved chips from old to new position
+  for (const [id, el] of chips) {
+    const old = before.get(id);
+    if (old == null) continue;
+    const dx = old - el.getBoundingClientRect().left;
+    if (Math.abs(dx) < 1) continue;
+    el.style.transition = 'none';
+    el.style.transform = `translateX(${dx}px)`;
+    requestAnimationFrame(() => { el.style.transition = ''; el.style.transform = ''; });
+  }
+  // new chips grow in
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    tabsEl.querySelectorAll('.chip.entering').forEach(c => c.classList.remove('entering'));
+    moveGlider();
+  }));
+  moveGlider();
+  tabsEl.querySelector('.chip.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 function clearDrop() { tabsEl.querySelectorAll('.drop-before,.drop-after').forEach(c => c.classList.remove('drop-before', 'drop-after')); }
 
@@ -182,20 +290,7 @@ function render() {
   $('#btn-back').disabled = !t?.canBack;
   $('#btn-forward').disabled = !t?.canForward;
 
-  // tabs
-  tabsEl.textContent = '';
-  let sawPinned = false;
-  state.tabs.forEach(tab => {
-    if (sawPinned && !tab.pinned) { tabsEl.appendChild(Object.assign(document.createElement('div'), { className: 'tabs-sep' })); sawPinned = false; }
-    if (tab.pinned) sawPinned = true;
-    tabsEl.appendChild(chipFor(tab));
-  });
-  const add = document.createElement('button');
-  add.className = 'tab-add'; add.title = 'New tab (Ctrl+T)';
-  add.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg>';
-  add.onclick = () => api.cmd('new-tab');
-  tabsEl.appendChild(add);
-  tabsEl.querySelector('.chip.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  renderTabs();
 
   // address
   const url = t?.url || '';
@@ -233,3 +328,5 @@ function maybeHideToolbar() {
   clearTimeout(hideTimer);
   hideTimer = setTimeout(() => { if (!addrFocused) api.cmd('reveal', false); }, 450);
 }
+
+addEventListener('resize', () => moveGlider(true));
