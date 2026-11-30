@@ -61,7 +61,7 @@ FunctionEnd
 
 Section "Install"
   SetOutPath "$INSTDIR"
-  File /r "${SRCDIR}/*.*"
+  File /r "${SRCDIR}\*.*"
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
