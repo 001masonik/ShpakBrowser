@@ -1,0 +1,56 @@
+# Builds the Windows installer and publishes it as a GitHub Release when a version tag is pushed.
+# Release flow: bump "version" in package.json → commit → git tag v0.6.1 → git push --tags
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          V=$(node -p "require('./package.json').version")
+          [ "v$V" = "${GITHUB_REF_NAME}" ] || { echo "Tag ${GITHUB_REF_NAME} != package.json v$V"; exit 1; }
+
+      - name: Package app
+        run: npx electron-builder --win dir --x64 --publish never
+
+      - name: Install NSIS
+        run: choco install nsis -y --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $v = node -p "require('./package.json').version"
+          $ico = Get-ChildItem dist/.icon-ico/icon.ico -ErrorAction SilentlyContinue
+          if (-not $ico) { $ico = "build/icon.ico" } else { $ico = $ico.FullName }
+          & "C:\Program Files (x86)\NSIS\makensis.exe" /V2 "/DVERSION=$v" "/DSRCDIR=$PWD\dist\win-unpacked" "/DOUTFILE=$PWD\dist\ShpakBrowser-Setup-$v.exe" "/DICON=$ico" build\installer.nsi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "VERSION=$v" >> $env:GITHUB_ENV
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          name: Shpak Browser ${{ env.VERSION }}
+          files: dist/ShpakBrowser-Setup-${{ env.VERSION }}.exe
+          generate_release_notes: true

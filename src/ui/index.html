@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <title>Shpak Browser</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="glass.css">
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body data-theme="dim">
+  <header id="toolbar">
+    <div class="row row-top">
+      <div class="side left">
+        <div class="mark" title="Shpak Browser">S</div>
+      </div>
+
+      <nav id="tabs" aria-label="Tabs"></nav>
+
+      <div class="side right">
+        <button class="ib" id="btn-downloads" title="Downloads (Ctrl+J)" hidden>
+          <svg viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg>
+        </button>
+        <button class="ib" id="btn-compact" title="Compact mode (Ctrl+Shift+B)">
+          <svg viewBox="0 0 24 24"><path d="M7 9l5-4 5 4M7 15l5 4 5-4"/></svg>
+        </button>
+        <button class="ib" id="btn-menu" title="Menu">
+          <svg viewBox="0 0 24 24"><circle cx="6" cy="12" r=".9"/><circle cx="12" cy="12" r=".9"/><circle cx="18" cy="12" r=".9"/></svg>
+        </button>
+        <div class="winctl" id="winctl">
+          <button id="wc-min" title="Minimize"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></button>
+          <button id="wc-max" title="Maximize">
+            <svg class="i-max" viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" rx="1"/></svg>
+            <svg class="i-restore" viewBox="0 0 12 12"><rect x="2" y="4" width="6" height="6" rx="1"/><path d="M4.5 4V3a1 1 0 0 1 1-1H9a1 1 0 0 1 1 1v3.5a1 1 0 0 1-1 1H8"/></svg>
+          </button>
+          <button id="wc-close" title="Close"><svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="row row-address">
+      <form id="address" class="glass" autocomplete="off">
+        <div class="nav">
+          <button type="button" class="ib sm" id="btn-back" title="Back (Alt+←)">
+            <svg viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></svg>
+          </button>
+          <button type="button" class="ib sm" id="btn-forward" title="Forward (Alt+→)">
+            <svg viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></svg>
+          </button>
+          <button type="button" class="ib sm" id="btn-reload" title="Reload (Ctrl+R)">
+            <svg class="i-reload" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/></svg>
+            <svg class="i-stop" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>
+          </button>
+        </div>
+        <div class="field">
+          <span id="addr-icon" class="addr-icon"></span>
+          <div id="addr-display" class="addr-display"></div>
+          <input id="addr-input" spellcheck="false" placeholder="Search or enter address">
+        </div>
+        <div class="nav">
+          <button type="button" class="ib sm" id="btn-star" title="Bookmark (Ctrl+D)">
+            <svg viewBox="0 0 24 24"><path d="M12 4.5l2.3 4.7 5.2.8-3.75 3.65.9 5.15L12 16.4l-4.65 2.4.9-5.15L4.5 10l5.2-.8z"/></svg>
+          </button>
+          <button type="button" class="ib sm" id="btn-palette" title="Command palette (Ctrl+K)">
+            <svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/></svg>
+          </button>
+        </div>
+        <div class="progress"></div>
+      </form>
+    </div>
+  </header>
+  <div id="reveal-strip"></div>
+
+  <script src="ui.js"></script>
+</body>
+</html>

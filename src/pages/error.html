@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Can’t open page</title>
+  <link rel="stylesheet" href="../ui/theme.css">
+  <style>
+    html, body { margin: 0; height: 100%; }
+    body { display: grid; place-items: center; background: var(--page); color: var(--fg);
+      font-family: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+    .box { max-width: 520px; padding: 24px; }
+    h1 { font-family: "Didot", "Bodoni 72", "Bodoni MT", Georgia, serif; font-weight: 400; font-size: 40px; margin: 0 0 12px; }
+    p { color: var(--muted); line-height: 1.5; margin: 0 0 6px; word-break: break-all; }
+    code { color: var(--dim); }
+    button { margin-top: 18px; padding: 9px 18px; border-radius: 999px; border: 1px solid var(--invert-bg);
+      background: var(--invert-bg); color: var(--invert-fg); font: inherit; }
+    button:hover { background: transparent; color: var(--fg); }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>Can’t reach this page</h1>
+    <p id="url"></p>
+    <p><code id="desc"></code></p>
+    <button id="retry">Try again</button>
+  </div>
+  <script src="error.js"></script>
+</body>
+</html>

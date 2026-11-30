@@ -1,0 +1,30 @@
+/* Clock designs. Size everything from --cs so the same styles work as small previews. */
+.clock { --cs: clamp(64px, 11.5vw, 148px); color: var(--fg); line-height: 1; user-select: none; font-variant-numeric: tabular-nums; }
+.clock .dim { opacity: .38; }
+
+.clock.serif { font: 400 var(--cs)/1 "Didot", "Bodoni 72", "Bodoni MT", Georgia, "Times New Roman", serif; letter-spacing: -.02em; }
+.clock.serif .ampm { font-size: .22em; letter-spacing: .1em; margin-left: .2em; vertical-align: .9em; }
+
+.clock.thin { font: 200 calc(var(--cs) * 1.12)/1 "Segoe UI Variable Display", "Segoe UI", "Helvetica Neue", system-ui, sans-serif; letter-spacing: -.045em; }
+.clock.thin .ampm, .clock.stacked .ampm { font-size: .2em; font-weight: 400; letter-spacing: .08em; margin-left: .25em; }
+
+.clock.stacked { font: 800 calc(var(--cs) * .92)/.84 "Segoe UI Variable Display", "Segoe UI", "Helvetica Neue", system-ui, sans-serif; letter-spacing: -.06em; display: inline-flex; flex-direction: column; align-items: center; }
+.clock.stacked .m { opacity: .42; }
+
+.clock.mono { font: 300 calc(var(--cs) * .62)/1 "Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", ui-monospace, monospace; letter-spacing: .02em; }
+.clock.mono .colon { animation: blink 1s steps(2, start) infinite; }
+.clock.mono .ampm { font-size: .32em; margin-left: .35em; opacity: .6; }
+@keyframes blink { to { opacity: .15; } }
+
+.clock.words { font: italic 400 calc(var(--cs) * .48)/1.08 "Didot", "Bodoni 72", "Bodoni MT", Georgia, serif; letter-spacing: -.01em; max-width: 9em; margin: 0 auto; }
+.clock.words b { font-style: normal; font-weight: 400; }
+
+.clock.analog { display: inline-block; }
+.clock.analog svg { width: calc(var(--cs) * 1.85); height: calc(var(--cs) * 1.85); display: block; overflow: visible; }
+.clock.analog .face { fill: none; stroke: currentColor; stroke-opacity: .18; stroke-width: 1; }
+.clock.analog .tick { stroke: currentColor; stroke-opacity: .45; stroke-width: 1.4; stroke-linecap: round; }
+.clock.analog .tick.major { stroke-opacity: .9; stroke-width: 2.4; }
+.clock.analog .h { stroke: currentColor; stroke-width: 5; stroke-linecap: round; }
+.clock.analog .mn { stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
+.clock.analog .s { stroke: currentColor; stroke-opacity: .55; stroke-width: 1.2; stroke-linecap: round; }
+.clock.analog .hub { fill: currentColor; }

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="glass.css">
+  <style>
+    html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
+      font: 13px/1.3 "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; color: var(--glass-text); }
+    /* snapshot of the page underneath, so the glass has something real to refract */
+    #shot { position: fixed; background-size: 100% 100%; opacity: 0; transition: opacity .12s; }
+    #shot.on { opacity: 1; }
+    .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .18); animation: fade .16s ease; }
+    [data-theme="light"] .backdrop { background: rgba(255, 255, 255, .12); }
+    .box {
+      position: fixed; left: 50%; top: 92px; width: min(660px, calc(100% - 40px));
+      border-radius: 28px; overflow: hidden;
+      transform: translateX(-50%); animation: pop .32s cubic-bezier(.2, 1.25, .35, 1);
+    }
+    @keyframes fade { from { opacity: 0 } }
+    @keyframes pop { from { opacity: 0; transform: translateX(-50%) translateY(-10px) scale(.94); } }
+    .field { position: relative; z-index: 2; display: flex; align-items: center; gap: 12px; padding: 0 22px; height: 58px; }
+    .field svg { width: 19px; height: 19px; fill: none; stroke: var(--glass-sub); stroke-width: 1.8; stroke-linecap: round; flex: 0 0 19px; }
+    input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; font-size: 17px; }
+    input::placeholder { color: var(--glass-sub); }
+    .sep { position: relative; z-index: 2; height: 1px; margin: 0 18px; background: linear-gradient(90deg, transparent, var(--glass-edge), transparent); opacity: .6; }
+    ul { position: relative; z-index: 2; list-style: none; margin: 0; padding: 8px; max-height: min(430px, calc(100vh - 230px)); overflow-y: auto; scrollbar-width: thin; }
+    li { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 16px; cursor: default; transition: background .12s; }
+    li.sel { background: rgba(255,255,255,.16); box-shadow: inset 0 1px 0 rgba(255,255,255,.25), inset 0 0 0 1px rgba(255,255,255,.08); }
+    [data-theme="light"] li.sel { background: rgba(255,255,255,.7); box-shadow: inset 0 1px 0 #fff, 0 2px 10px rgba(0,0,0,.06); }
+    .ico { width: 22px; height: 22px; flex: 0 0 22px; border-radius: 7px; display: grid; place-items: center;
+      background: rgba(255,255,255,.12); color: var(--glass-sub); font-size: 11px; background-size: 16px 16px; background-position: center; background-repeat: no-repeat; }
+    [data-theme="light"] .ico { background-color: rgba(0,0,0,.06); }
+    .txt { min-width: 0; flex: 1; }
+    .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sub { color: var(--glass-sub); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+    .kind { color: var(--glass-sub); font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; }
+    .empty { padding: 16px 20px; color: var(--glass-sub); }
+  </style>
+</head>
+<body data-theme="dim">
+  <div id="shot"></div>
+  <div class="backdrop" id="backdrop"></div>
+  <div class="box glass">
+    <div class="field">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+      <input id="q" placeholder="Search tabs, bookmarks, history — or type a URL" spellcheck="false" autocomplete="off">
+    </div>
+    <div class="sep"></div>
+    <ul id="list"></ul>
+  </div>
+  <script src="palette.js"></script>
+</body>
+</html>

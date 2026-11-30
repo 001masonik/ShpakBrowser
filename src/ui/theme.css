@@ -1,0 +1,52 @@
+/* Shared theme tokens for the toolbar, palette and internal pages. */
+:root, [data-theme="dim"] {
+  --bg: #1c1c1f;
+  --page: #232327;
+  --surface: #27272b;
+  --surface-2: #2d2d32;
+  --hover: #303035;
+  --active: #38383e;
+  --line: #313136;
+  --line-strong: #404046;
+  --fg: #f1f1f3;
+  --muted: #a3a3aa;
+  --dim: #6c6c74;
+  --invert-bg: #f1f1f3;
+  --invert-fg: #18181b;
+  --shadow: 0 24px 70px rgba(0, 0, 0, .45);
+  color-scheme: dark;
+}
+[data-theme="dark"] {
+  --bg: #000000;
+  --page: #050505;
+  --surface: #0c0c0c;
+  --surface-2: #121212;
+  --hover: #171717;
+  --active: #1f1f1f;
+  --line: #1e1e1e;
+  --line-strong: #2e2e2e;
+  --fg: #f4f4f4;
+  --muted: #808080;
+  --dim: #4c4c4c;
+  --invert-bg: #f4f4f4;
+  --invert-fg: #000000;
+  --shadow: 0 30px 90px rgba(0, 0, 0, .8);
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg: #ececef;
+  --page: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f6f6f7;
+  --hover: #e0e0e4;
+  --active: #d6d6db;
+  --line: #dcdce0;
+  --line-strong: #c6c6cc;
+  --fg: #111113;
+  --muted: #62626a;
+  --dim: #a0a0a8;
+  --invert-bg: #111113;
+  --invert-fg: #ffffff;
+  --shadow: 0 24px 70px rgba(0, 0, 0, .18);
+  color-scheme: light;
+}
