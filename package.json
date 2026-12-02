@@ -1,7 +1,7 @@
 {
   "name": "shpak-browser",
   "productName": "Shpak Browser",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "A minimal, keyboard-first browser shell on top of Chromium (Electron).",
   "main": "src/main.js",
   "scripts": {
