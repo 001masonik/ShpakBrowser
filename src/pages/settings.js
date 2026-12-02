@@ -36,7 +36,7 @@ THEMES.forEach(([id, name, bg, card, pill]) => {
 });
 
 const mod = api.platform === 'darwin' ? '⌘' : 'Ctrl';
-[['New tab', `${mod} T`], ['Close tab', `${mod} W`], ['Reopen closed tab', `${mod} Shift T`], ['Address bar', `${mod} L`],
+[['New tab', `${mod} T`], ['New private tab', `${mod} Shift N`], ['Close tab', `${mod} W`], ['Reopen closed tab', `${mod} Shift T`], ['Address bar', `${mod} L`],
  ['Command palette', `${mod} K`], ['Bookmark page', `${mod} D`], ['Bookmarks', `${mod} Shift O`], ['Downloads', `${mod} J`],
  ['Settings', `${mod} ,`], ['History', `${mod} H`], ['Find on page', `${mod} F`], ['Print', `${mod} P`], ['Save page', `${mod} S`], ['View source', `${mod} U`], ['Search tabs', `${mod} Shift A`], ['Vertical tabs on/off', `${mod} Shift V`], ['Full screen', 'F11'], ['Clear browsing data', `${mod} Shift Delete`], ['Pin tab', `${mod} Shift P`], ['Compact mode', `${mod} Shift B`], ['Next / previous tab', 'Ctrl Tab / Ctrl Shift Tab'],
  ['Tab 1–8 / last', `${mod} 1…8 / ${mod} 9`], ['Back / forward', 'Alt ← / Alt →'], ['Reload / hard reload', `${mod} R / ${mod} Shift R`],
@@ -72,6 +72,9 @@ $('#bg-choose').onclick = () => api.invoke('newtab:choose-image');
 // ───── controls ─────
 document.querySelectorAll('[data-set]').forEach(inp => inp.addEventListener('change', () => api.invoke('settings:set', inp.dataset.set, inp.checked)));
 $('#engine').addEventListener('change', (e) => api.invoke('settings:set', 'searchEngine', e.target.value));
+$('#ms-min').addEventListener('change', (e) => api.invoke('settings:set', 'memorySaverMinutes', Number(e.target.value)));
+$('#dns-sel').addEventListener('change', (e) => api.invoke('settings:set', 'secureDns', e.target.value));
+$('#priv-new').onclick = () => api.invoke('bookmark:open', 'shpak://private');
 $('#startup-sel').addEventListener('change', (e) => api.invoke('settings:set', 'startup', e.target.value));
 $('#dl-change').onclick = () => api.invoke('downloads:choose-dir');
 $('#dl-open').onclick = () => api.invoke('bookmark:open', 'shpak://downloads');
@@ -104,6 +107,8 @@ function render() {
   if (!eng.options.length) Object.entries(snap.engines).forEach(([k, n]) => eng.appendChild(Object.assign(el('option', null, n), { value: k })));
   eng.value = s.searchEngine;
   $('#startup-sel').value = s.startup;
+  $('#dns-sel').value = s.secureDns || 'off';
+  $('#ms-min').value = String(s.memorySaverMinutes || 30);
 
   // sync
   const acts = $('#sync-actions'); acts.textContent = '';
@@ -178,3 +183,6 @@ api.invoke('settings:get').then(s => {
   const hash = location.hash.slice(1);
   if (hash) setTimeout(() => go(hash), 50); else mark('appearance');
 });
+
+document.getElementById('page-close').onclick = () => api.invoke('page:close');
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) api.invoke('page:close'); });

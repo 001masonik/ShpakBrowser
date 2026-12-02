@@ -10,7 +10,7 @@ if (isOurs) {
     'privacy:clear-cookies', 'privacy:clear-cache', 'downloads:open', 'downloads:show', 'downloads:clear', 'downloads:action', 'downloads:open-folder',
     'downloads:choose-dir', 'sync:choose-folder', 'sync:now', 'sync:disable', 'import:chrome', 'import:file', 'open-external',
     'newtab:choose-image', 'update:check', 'update:install', 'perm:reset',
-    'ext:load-unpacked', 'ext:remove', 'ext:update', 'ext:webstore', 'ext:options', 'adblock:set', 'adblock:unallow'
+    'page:close', 'ext:load-unpacked', 'ext:remove', 'ext:update', 'ext:webstore', 'ext:options', 'adblock:set', 'adblock:unallow'
   ]);
   const EVENTS = new Set(['settings:update', 'settings:theme', 'settings:section']);
   contextBridge.exposeInMainWorld('shpakInternal', {

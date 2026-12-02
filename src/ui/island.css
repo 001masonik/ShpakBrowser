@@ -4,6 +4,8 @@ html, body {
   color: #fff; -webkit-font-smoothing: antialiased;
 }
 #stage { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; align-items: flex-start; }
+body.left #stage { left: 14px; transform: none; }
+.compact .grow { text-overflow: ellipsis; }
 
 .pill {
   position: relative; background: #000; color: #fff; overflow: hidden;

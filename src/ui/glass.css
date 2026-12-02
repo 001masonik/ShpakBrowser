@@ -1,10 +1,11 @@
 /* Liquid Glass material — shared by the toolbar, palette and new tab page. */
 :root, [data-theme="dim"], [data-theme="dark"] {
-  --glass-fill: linear-gradient(135deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,.06) 45%, rgba(255,255,255,.09) 100%);
+  --glass-fill: linear-gradient(135deg, rgba(255,255,255,.10) 0%, rgba(255,255,255,.05) 50%, rgba(255,255,255,.07) 100%);
   --glass-fill-strong: linear-gradient(135deg, rgba(40,40,46,.62) 0%, rgba(26,26,30,.55) 100%);
-  --glass-edge: rgba(255,255,255,.28);
-  --glass-edge-soft: rgba(255,255,255,.10);
-  --glass-hi: rgba(255,255,255,.55);
+  --glass-edge: rgba(255,255,255,.16);
+  --glass-edge-soft: rgba(255,255,255,.08);
+  --glass-hi: rgba(255,255,255,.22);
+  --glass-spec: rgba(255,255,255,.08);
   --glass-shadow: 0 18px 50px rgba(0,0,0,.45), 0 2px 8px rgba(0,0,0,.25);
   --glass-text: #fff;
   --glass-sub: rgba(255,255,255,.62);
@@ -15,6 +16,7 @@
   --glass-edge: rgba(255,255,255,.95);
   --glass-edge-soft: rgba(0,0,0,.08);
   --glass-hi: rgba(255,255,255,1);
+  --glass-spec: rgba(255,255,255,.22);
   --glass-shadow: 0 18px 50px rgba(0,0,0,.16), 0 2px 8px rgba(0,0,0,.08);
   --glass-text: #111113;
   --glass-sub: rgba(17,17,19,.58);
@@ -44,6 +46,6 @@
 /* soft specular highlight */
 .glass::after {
   content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1;
-  background: radial-gradient(120% 90% at 18% -10%, rgba(255,255,255,.22), transparent 55%);
+  background: radial-gradient(120% 90% at 18% -10%, var(--glass-spec), transparent 55%);
   mix-blend-mode: screen;
 }

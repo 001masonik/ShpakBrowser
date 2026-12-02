@@ -17,6 +17,7 @@ const bg = document.getElementById('bg');
 if (data.background === 'image' && data.image) { bg.className = 'image'; bg.style.backgroundImage = `url("${data.image}")`; bg.textContent = ''; }
 else if (data.background === 'plain') { bg.className = ''; bg.textContent = ''; }
 else bg.className = 'aurora';
+if (data.moving === false) bg.classList.add('still');
 
 // liquid glass search
 const form = document.getElementById('search'), q = document.getElementById('q');

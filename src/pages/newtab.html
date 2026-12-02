@@ -17,14 +17,29 @@
     #bg.image { background-size: cover; background-position: center; }
     #bg.image::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.15), rgba(0,0,0,.35)); }
     [data-theme="light"] #bg.image::after { background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.2)); }
-    #bg.aurora .blob { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .55; animation: drift 26s ease-in-out infinite alternate; }
-    #bg.aurora .b1 { width: 46vw; height: 46vw; left: -8vw; top: -12vw; background: #6b6b78; }
-    #bg.aurora .b2 { width: 38vw; height: 38vw; right: -6vw; top: 18vh; background: #3d3d46; animation-duration: 32s; animation-delay: -8s; }
-    #bg.aurora .b3 { width: 30vw; height: 30vw; left: 30vw; bottom: -14vw; background: #9a9aa6; animation-duration: 38s; animation-delay: -16s; opacity: .35; }
-    [data-theme="dark"] #bg.aurora .blob { opacity: .38; }
-    [data-theme="light"] #bg.aurora .b1 { background: #c9cad6; } [data-theme="light"] #bg.aurora .b2 { background: #e3e3ea; } [data-theme="light"] #bg.aurora .b3 { background: #b3b5c4; }
-    [data-theme="light"] #bg.aurora .blob { opacity: .8; }
-    @keyframes drift { to { transform: translate(6vw, 5vh) scale(1.12); } }
+    /* Moving wallpaper: only transform is animated (runs on the GPU compositor — no repaints, almost no CPU/RAM) */
+    #bg.aurora::before, #bg.aurora::after {
+      content: ''; position: absolute; inset: -20%; will-change: transform;
+      background:
+        radial-gradient(38% 42% at 22% 28%, rgba(120,120,135,.55), transparent 70%),
+        radial-gradient(30% 36% at 78% 44%, rgba(70,70,82,.55), transparent 70%),
+        radial-gradient(34% 30% at 50% 86%, rgba(160,160,172,.35), transparent 70%);
+      animation: drift 48s ease-in-out infinite alternate;
+    }
+    #bg.aurora::after { opacity: .6; animation-duration: 64s; animation-direction: alternate-reverse; transform: rotate(180deg); }
+    #bg .blob { display: none; }
+    [data-theme="light"] #bg.aurora::before, [data-theme="light"] #bg.aurora::after {
+      background:
+        radial-gradient(38% 42% at 22% 28%, rgba(196,198,214,.9), transparent 70%),
+        radial-gradient(30% 36% at 78% 44%, rgba(226,226,236,.9), transparent 70%),
+        radial-gradient(34% 30% at 50% 86%, rgba(178,182,200,.7), transparent 70%);
+    }
+    [data-theme="dark"] #bg.aurora::before, [data-theme="dark"] #bg.aurora::after { opacity: .55; }
+    @keyframes drift { from { transform: translate3d(-3%, -2%, 0) scale(1); } to { transform: translate3d(3%, 2%, 0) scale(1.08); } }
+    #bg.image { inset: -4%; animation: kenburns 60s ease-in-out infinite alternate; will-change: transform; }
+    @keyframes kenburns { from { transform: scale(1) translate3d(0, 0, 0); } to { transform: scale(1.06) translate3d(-1.5%, -1%, 0); } }
+    #bg.still, #bg.still::before, #bg.still::after { animation: none !important; }
+    @media (prefers-reduced-motion: reduce) { #bg, #bg::before, #bg::after { animation: none !important; } }
 
     .wrap { position: absolute; inset: 0; display: grid; place-items: center; }
     .center { width: min(760px, 92vw); text-align: center; transform: translateY(-5vh); }

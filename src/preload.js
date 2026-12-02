@@ -6,7 +6,7 @@ contextBridge.exposeInMainWorld('shpak', {
   platform: process.platform,
   cmd: (name, ...args) => ipcRenderer.send('cmd', name, ...args),
   on: (channel, cb) => {
-    const allowed = ['state', 'focus-address', 'blur-address', 'palette:open', 'palette:backdrop', 'island:state'];
+    const allowed = ['state', 'focus-address', 'blur-address', 'palette:open', 'palette:backdrop', 'island:state', 'island:align'];
     if (!allowed.includes(channel)) return;
     ipcRenderer.on(channel, (_e, ...args) => cb(...args));
   },

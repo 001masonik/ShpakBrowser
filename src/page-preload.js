@@ -4,10 +4,15 @@
 // "Choose a passkey" dialog on every Google page load. Passkeys still work when you
 // press a "Sign in with a passkey" button yourself.
 const { contextBridge } = require('electron');
+const GPC = (process.argv || []).includes('--shpak-gpc');
 
 try {
   contextBridge.executeInMainWorld({
-    func: () => {
+    func: (gpc) => {
+      try {
+        // Global Privacy Control: tells sites not to sell/share your data
+        if (gpc) Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', { get: () => true, configurable: true });
+      } catch {}
       try {
         if (window.PublicKeyCredential) {
           Object.defineProperty(PublicKeyCredential, 'isConditionalMediationAvailable', {
@@ -31,6 +36,7 @@ try {
           });
         }
       } catch { /* page locked these objects; nothing to do */ }
-    }
+    },
+    args: [GPC]
   });
 } catch { /* very old Electron */ }

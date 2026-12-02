@@ -66,9 +66,19 @@
     .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px); opacity: 0;
       background: var(--invert-bg); color: var(--invert-fg); padding: 9px 18px; border-radius: 999px; transition: all .25s; pointer-events: none; }
     .toast.show { opacity: 1; transform: translateX(-50%); }
+    .page-close {
+      position: fixed; top: 18px; right: 22px; z-index: 10; width: 36px; height: 36px; padding: 0; border-radius: 50%;
+      display: grid; place-items: center; background: var(--surface); border: 1px solid var(--line); color: var(--muted);
+      transition: background .15s, color .15s, transform .15s;
+    }
+    .page-close:hover { background: var(--invert-bg); color: var(--invert-fg); border-color: var(--invert-bg); transform: rotate(90deg); }
+    .page-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
   </style>
 </head>
 <body>
+  <button class="page-close" id="page-close" title="Close (Ctrl+W)" aria-label="Close">
+    <svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>
+  </button>
   <aside>
     <h1>Library</h1>
     <nav id="nav">

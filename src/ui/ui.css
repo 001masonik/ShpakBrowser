@@ -268,3 +268,23 @@ body.downloading #btn-downloads::after {
   content: ''; position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%;
   background: var(--fg); animation: pulse 1s ease-in-out infinite;
 }
+
+/* ───── empty (start page) and private tabs ───── */
+.chip.empty:not(.vt) { flex: 0 0 34px; max-width: 34px; padding: 0; justify-content: center; }
+.chip.empty .title, .chip.empty .close { display: none; }
+.chip.empty:hover .close { display: none; }
+.chip .fav.glyph { background: none !important; color: inherit; }
+.chip .fav.glyph svg { width: 14px; height: 14px; fill: currentColor; stroke: none; }
+.chip .fav.glyph .eye { fill: var(--bg); }
+.chip.empty .fav.glyph svg { width: 13px; height: 13px; opacity: .8; }
+.chip.active.empty .fav.glyph svg { opacity: 1; }
+.chip.private { color: var(--fg); }
+.chip.private::before {
+  content: ''; position: absolute; inset: 2px; border-radius: inherit; border: 1px dashed var(--dim); pointer-events: none;
+}
+.chip.discarded .fav { opacity: .35; filter: grayscale(1); }
+body.vtabs .chip.empty { flex: 0 0 34px; max-width: none; width: 100%; padding: 0 6px 0 10px; justify-content: flex-start; }
+body.vtabs .chip.empty .title { display: block; color: var(--dim); }
+.priv-badge { display: none; font-size: 11px; letter-spacing: .04em; color: var(--glass-sub); border: 1px dashed var(--glass-sub);
+  border-radius: 999px; padding: 2px 8px; margin-right: 2px; white-space: nowrap; }
+body.private-active .priv-badge { display: inline-block; }

@@ -10,6 +10,7 @@ const { pathToFileURL } = require('url');
 const fs = require('fs');
 const updater = require('./updater');
 const exts = require('./extensions');
+const privacy = require('./privacy');
 const { store, SEARCH_ENGINES, syncNow, chromeProfiles, importChromeBookmarks, readJson, writeJson, debounce } = require('./store');
 
 // ───────────────────────── config ─────────────────────────
@@ -94,8 +95,18 @@ function sortOrder() {
   order = [...order.filter(id => tabs.get(id)?.pinned), ...order.filter(id => !tabs.get(id)?.pinned)];
 }
 
+// Private tabs share one in-memory session: nothing is written to disk and it is wiped
+// when the last private tab closes. They're never saved to history or the restored session.
+const PRIVATE_PARTITION = 'shpak-private';
+const privateSession = () => session.fromPartition(PRIVATE_PARTITION);
+function wipePrivate() {
+  const ses = privateSession();
+  ses.clearStorageData().catch(() => {}); ses.clearCache().catch(() => {}); ses.clearAuthCache?.().catch?.(() => {});
+}
+
 function createTab(url = NEWTAB, opts = {}) {
   url = url || NEWTAB;
+  if (opts.private && isPrivileged(url)) opts = { ...opts, private: false };
   // privileged internal pages get their own preload, so they live in a dedicated view; one tab per page
   const target = internalTarget(url);
   const internal = isPrivileged(url);
@@ -108,21 +119,10 @@ function createTab(url = NEWTAB, opts = {}) {
     }
   }
   const id = nextId++;
-  const view = new WebContentsView({
-    webPreferences: {
-      sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: true,
-      plugins: true, // built-in PDF viewer
-      preload: path.join(__dirname, internal ? 'internal-preload.js' : 'page-preload.js'),
-      nodeIntegrationInSubFrames: !internal // run the passkey fix inside iframes too (no Node is exposed)
-    }
-  });
-  view.setBackgroundColor(THEMES[theme()].bg);
-  if (view.setBorderRadius) view.setBorderRadius(CONFIG.pageRadius);
-  view.setVisible(false);
-  if (internal) internalWcIds.add(view.webContents.id);
+  const view = makeView(internal, !!opts.private);
 
   const tab = {
-    id, view, wc: view.webContents, internal, page: target?.page || null,
+    id, view, wc: view.webContents, internal, page: target?.page || null, private: !!opts.private,
     pinned: !!opts.pinned,
     title: opts.title || (internal ? (target.page === 'settings' ? 'Settings' : SECTION_TITLES[target.section]) : 'New Tab'),
     favicon: opts.favicon || null,
@@ -135,7 +135,7 @@ function createTab(url = NEWTAB, opts = {}) {
   };
   tabs.set(id, tab);
   wireTab(tab);
-  extensionsAddTab(tab);
+  if (!tab.private) extensionsAddTab(tab);
 
   const idx = opts.index ?? (opts.afterActive && activeId ? order.indexOf(activeId) + 1 : order.length);
   order.splice(idx, 0, id);
@@ -146,6 +146,50 @@ function createTab(url = NEWTAB, opts = {}) {
   pushState(); saveSession();
   return tab;
 }
+
+function makeView(internal, isPrivate) {
+  const view = new WebContentsView({
+    webPreferences: {
+      sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: true,
+      plugins: true, // built-in PDF viewer
+      preload: path.join(__dirname, internal ? 'internal-preload.js' : 'page-preload.js'),
+      nodeIntegrationInSubFrames: !internal, // run the passkey fix inside iframes too (no Node is exposed)
+      additionalArguments: store.settings.doNotTrack ? ['--shpak-gpc'] : [],
+      ...(isPrivate ? { partition: PRIVATE_PARTITION } : {})
+    }
+  });
+  privacy.protectWebContents(view.webContents);
+  view.setBackgroundColor(THEMES[theme()].bg);
+  if (view.setBorderRadius) view.setBorderRadius(CONFIG.pageRadius);
+  view.setVisible(false);
+  if (internal) internalWcIds.add(view.webContents.id);
+  return view;
+}
+
+// ── Memory saver: tabs you haven't looked at for a while are unloaded (like Chrome's Memory Saver).
+// The tab keeps its title and icon; the page reloads when you click it.
+function discardTab(tab) {
+  if (!tab || tab.id === activeId || tab.discarded || tab.internal || !/^https?:/.test(tab.url || '')) return false;
+  const wc = tab.wc;
+  if (!wc.isDestroyed() && (wc.isCurrentlyAudible() || wc.isDevToolsOpened())) return false;
+  if (island.mediaTabId === tab.id) return false;
+  if ([...downloadItems.values()].some(it => { try { return it.getState() === 'progressing'; } catch { return false; } })) return false;
+  detachView(tab);
+  tab.pendingUrl = tab.url;
+  tab.discarded = true;
+  tab.view = makeView(false, tab.private);
+  tab.wc = tab.view.webContents;
+  wireTab(tab);
+  if (!tab.private) extensionsAddTab(tab);
+  try { wc.close(); } catch {}
+  pushState();
+  return true;
+}
+setInterval(() => {
+  if (!store.settings.memorySaver) return;
+  const limit = Math.max(5, store.settings.memorySaverMinutes || 30) * 60_000;
+  for (const t of tabs.values()) if (Date.now() - (t.lastActive || 0) > limit) discardTab(t);
+}, 60_000);
 
 function loadInternal(tab, url) {
   const t = internalTarget(url) || { page: 'newtab' };
@@ -158,6 +202,7 @@ function loadInternal(tab, url) {
           theme: theme(),
           clock: { style: store.settings.clockStyle, h24: store.settings.clock24, seconds: store.settings.clockSeconds, showDate: store.settings.showDate },
           background: store.settings.ntBackground,
+          moving: store.settings.movingWallpaper,
           image: wallpaperUrl(),
           search: store.settings.ntSearch,
           searchUrl: store.searchUrl(),
@@ -220,14 +265,14 @@ function wireTab(tab) {
     const internalInfo = internalUrlFor(tab, url);
     if (page === 'newtab') { tab.url = ''; tab.title = 'New Tab'; tab.favicon = null; }
     else if (internalInfo) { tab.url = internalInfo.url; tab.title = internalInfo.title; tab.favicon = null; }
-    else if (!page) { tab.url = url; tab.failedUrl = null; store.recordVisit(url, wc.getTitle()); }
+    else if (!page) { tab.url = url; tab.failedUrl = null; if (!tab.private) store.recordVisit(url, wc.getTitle()); }
     upd();
   });
   wc.on('did-navigate-in-page', (_e, url, isMain) => {
     if (!isMain) return;
     const internalInfo = internalUrlFor(tab, url);
     if (internalInfo) { tab.url = internalInfo.url; tab.title = internalInfo.title; upd(); return; }
-    if (!pageOf(url)) { tab.url = url; store.recordVisit(url, wc.getTitle()); upd(); }
+    if (!pageOf(url)) { tab.url = url; if (!tab.private) store.recordVisit(url, wc.getTitle()); upd(); }
   });
   wc.on('page-title-updated', (_e, title) => {
     if (pageOf(wc.getURL()) && !tab.failedUrl) return;
@@ -237,13 +282,15 @@ function wireTab(tab) {
 
   wc.on('did-fail-load', (_e, code, desc, validatedURL, isMain) => {
     if (!isMain || code === -3 || tab.internal) return;
+    const fallback = privacy.httpsFallback(validatedURL, code);
+    if (fallback) { wc.loadURL(fallback).catch(() => {}); return; }
     tab.failedUrl = validatedURL; tab.url = validatedURL; tab.title = 'Can’t open page';
     wc.loadFile(PAGE_FILES.error, { query: { url: validatedURL, desc, code: String(code), theme: theme() } }).catch(() => {});
     upd();
   });
 
   wc.setWindowOpenHandler(({ url, disposition }) => {
-    createTab(url, { afterActive: true, activate: disposition !== 'background-tab', loadNow: true });
+    createTab(url, { afterActive: true, activate: disposition !== 'background-tab', loadNow: true, private: tab.private });
     return { action: 'deny' };
   });
 
@@ -286,7 +333,9 @@ function activate(id) {
   if (!tab) return;
   const prev = activeId && activeId !== id ? tabs.get(activeId) : null;
   activeId = id;
+  if (prev) prev.lastActive = Date.now();
   tab.lastActive = Date.now();
+  tab.discarded = false;
   attachView(tab);
   layout();                       // sizes the new view before it becomes visible
   tab.view.setVisible(true);
@@ -301,7 +350,7 @@ function activate(id) {
 function closeTab(id) {
   const tab = tabs.get(id);
   if (!tab) return;
-  closedStack.push({ url: tab.url || NEWTAB, pinned: tab.pinned });
+  if (!tab.private) closedStack.push({ url: tab.url || NEWTAB, pinned: tab.pinned });
   if (closedStack.length > 25) closedStack.shift();
 
   const idx = order.indexOf(id);
@@ -309,6 +358,7 @@ function closeTab(id) {
   detachView(tab);
   tabs.delete(id);
   try { tab.wc.close(); } catch { /* already gone */ }
+  if (tab.private && ![...tabs.values()].some(t => t.private)) wipePrivate();
 
   if (order.length === 0) { activeId = null; if (!quitting) createTab(NEWTAB); return; }
   if (activeId === id) { activeId = null; activate(order[Math.min(idx, order.length - 1)]); }
@@ -333,6 +383,7 @@ function moveTab(id, newIndex) {
 function navigate(input, inNewTab = false) {
   const url = toUrl(input);
   if (!url) return;
+  if (url === 'shpak://private') { runCommand('new-private-tab'); return; }
   const tab = active();
   // our privileged pages need their own view; a normal tab can't become one (and vice versa)
   if (inNewTab || !tab || isPrivileged(url) || tab.internal) {
@@ -396,7 +447,7 @@ function serialize() {
       const t = tabs.get(id);
       const wc = t.wc;
       return {
-        id, pinned: t.pinned, title: t.title, favicon: t.favicon, loading: t.loading, internal: t.internal,
+        id, pinned: t.pinned, title: t.title, favicon: t.favicon, loading: t.loading, internal: t.internal, private: t.private, discarded: !!t.discarded,
         audible: !t.wc.isDestroyed() && t.wc.isCurrentlyAudible(), muted: !t.wc.isDestroyed() && t.wc.isAudioMuted(),
         url: t.failedUrl || t.url || (t.pendingUrl && t.pendingUrl !== NEWTAB ? t.pendingUrl : ''),
         secure: !t.failedUrl && /^https:/.test(t.url),
@@ -442,10 +493,8 @@ function sessionData() {
   return {
     compact,
     active: order.indexOf(activeId),
-    tabs: order.map(id => {
-      const t = tabs.get(id);
-      return { url: t.url || t.pendingUrl || NEWTAB, pinned: t.pinned, title: t.title, favicon: t.favicon };
-    }),
+    tabs: order.map(id => tabs.get(id)).filter(t => !t.private).map(t =>
+      ({ url: t.url || t.pendingUrl || NEWTAB, pinned: t.pinned, title: t.title, favicon: t.favicon })),
     bounds: win && !win.isDestroyed() ? win.getNormalBounds() : undefined,
     maximized: win && !win.isDestroyed() ? win.isMaximized() : false
   };
@@ -463,8 +512,11 @@ function restoreSession(saved) {
   activate(order[i]);
 }
 
-function extensionsAddTab(tab) { if (win) exts.addTab(tab.wc, win); }
-function extensionsSelectTab(tab) { exts.selectTab(tab.wc); }
+// While we tell the extension system about our own tab changes, ignore its "select this tab" callbacks
+// (otherwise registering a tab could switch to it).
+let extCalling = false;
+function extensionsAddTab(tab) { if (!win) return; extCalling = true; try { exts.addTab(tab.wc, win); } finally { extCalling = false; } }
+function extensionsSelectTab(tab) { if (tab.private) return; extCalling = true; try { exts.selectTab(tab.wc); } finally { extCalling = false; } }
 function adblockReset(wcId) { exts.resetCount(wcId); }
 const tabByWc = (wc) => [...tabs.values()].find(t => t.wc === wc);
 
@@ -532,7 +584,7 @@ function paletteQuery(q) {
     if (match(t.title) || match(t.url)) items.push({ kind: 'tab', id, label: t.title, sub: t.url, favicon: t.favicon, active: id === activeId });
   }
   const cmds = [
-    ['new-tab', 'New tab', 'Ctrl+T'], ['reopen', 'Reopen closed tab', 'Ctrl+Shift+T'],
+    ['new-tab', 'New tab', 'Ctrl+T'], ['new-private-tab', 'New private tab', 'Ctrl+Shift+N'], ['reopen', 'Reopen closed tab', 'Ctrl+Shift+T'],
     ['settings', 'Settings', 'Ctrl+,'], ['bookmarks', 'Bookmarks', 'Ctrl+Shift+O'], ['downloads', 'Downloads', 'Ctrl+J'],
     ['history', 'History', 'Ctrl+H'], ['extensions', 'Extensions', ''], ['find', 'Find on page', 'Ctrl+F'], ['print', 'Print…', 'Ctrl+P'],
     ['tab-layout', sideTabs() ? 'Tabs on top' : 'Vertical tabs (sidebar)', ''], ['fullscreen', 'Full screen', 'F11'],
@@ -578,6 +630,7 @@ function runCommand(cmd, ...args) {
   const t = active();
   switch (cmd) {
     case 'new-tab': createTab(NEWTAB); break;
+    case 'new-private-tab': createTab(NEWTAB, { private: true }); islandToast('mask', 'Private tab · nothing is saved'); break;
     case 'close-tab': closeTab(args[0] ?? activeId); break;
     case 'reopen': reopenClosed(); break;
     case 'sync': syncNow().then(r => islandToast('sync', r.ok ? 'Synced' : 'Sync failed')); break;
@@ -631,6 +684,7 @@ function runCommand(cmd, ...args) {
     case 'zoom-out': if (t) { t.wc.setZoomLevel(Math.max(t.wc.getZoomLevel() - 0.5, -5)); zoomToast(t); } break;
     case 'zoom-reset': if (t) { t.wc.setZoomLevel(0); zoomToast(t); } break;
     // Dynamic Island
+    case 'ui-geometry': uiGeo = { x: +args[0], y: +args[1], w: +args[2], h: +args[3] }; islandLayout(); break;
     case 'island-size': islandSize = { w: Math.round(args[0]) || 0, h: Math.round(args[1]) || 0 }; islandLayout(); break;
     case 'media-toggle': case 'media-next': case 'media-prev': case 'media-seek': mediaControl(cmd.slice(6), args[0]); break;
     case 'media-focus': if (tabs.has(island.mediaTabId)) activate(island.mediaTabId); break;
@@ -674,6 +728,7 @@ function handleShortcut(input) {
   const S = input.shift;
   const map = [
     [mod && !S && k === 't', () => runCommand('new-tab')],
+    [mod && S && k === 'n', () => runCommand('new-private-tab')],
     [mod && S && k === 't', () => runCommand('reopen')],
     [mod && k === 'w', () => runCommand('close-tab')],
     [mod && k === 'l', () => runCommand('focus-address')],
@@ -720,6 +775,7 @@ function appMenu(x, y) {
   const bms = store.bookmarks.slice(0, 15).map(b => ({ label: (b.title || b.url).slice(0, 60), click: () => navigate(b.url, !!t?.url) }));
   Menu.buildFromTemplate([
     { label: 'New tab', accelerator: 'CmdOrCtrl+T', click: () => runCommand('new-tab') },
+    { label: 'New private tab', accelerator: 'CmdOrCtrl+Shift+N', click: () => runCommand('new-private-tab') },
     { label: 'Reopen closed tab', accelerator: 'CmdOrCtrl+Shift+T', enabled: closedStack.length > 0, click: reopenClosed },
     { type: 'separator' },
     { label: 'History', accelerator: 'CmdOrCtrl+H', click: () => runCommand('history') },
@@ -788,7 +844,8 @@ function pageContextMenu(tab, p) {
   const items = [];
   if (p.linkURL) {
     items.push(
-      { label: 'Open link in new tab', click: () => createTab(p.linkURL, { afterActive: true, activate: false, loadNow: true }) },
+      { label: 'Open link in new tab', click: () => createTab(p.linkURL, { afterActive: true, activate: false, loadNow: true, private: tab.private }) },
+      { label: 'Open link in private tab', visible: !tab.private, click: () => createTab(p.linkURL, { afterActive: true, loadNow: true, private: true }) },
       { label: 'Copy link', click: () => clipboard.writeText(p.linkURL) },
       { label: 'Save link as…', click: () => wc.downloadURL(p.linkURL) },
       { type: 'separator' });
@@ -894,13 +951,6 @@ function setupPermissions(ses) {
     if (typeof saved === 'boolean') return callback(saved);
     askPermission(wc, origin, kind, key, callback);
   });
-
-  // Google sign-in: also send the Firefox UA in headers for accounts.google.com
-  ses.webRequest.onBeforeSendHeaders({ urls: ['https://accounts.google.com/*'] }, (details, cb) => {
-    details.requestHeaders['User-Agent'] = FIREFOX_UA;
-    delete details.requestHeaders['sec-ch-ua']; delete details.requestHeaders['sec-ch-ua-full-version-list'];
-    cb({ requestHeaders: details.requestHeaders });
-  });
 }
 
 // ───────────────────────── settings page IPC ─────────────────────────
@@ -992,6 +1042,8 @@ updater.onChange((u) => {
     islandToast('download', `Update ${u.version} ready · click to restart`, { action: 'update-install' });
   }
 });
+// the × in the corner of Settings / Library closes that tab
+ipcMain.handle('page:close', (e) => { if (!trusted(e)) return false; const t = tabByWc(e.sender); if (t) closeTab(t.id); return true; });
 H('history:query', (opts) => store.queryVisits(opts || {}));
 H('history:remove', (url, t) => { store.removeVisit(url, t); return true; });
 H('downloads:action', (id, action) => downloadAction(id, action));
@@ -1014,8 +1066,14 @@ H('adblock:unallow', (host) => { store.setSetting('adblockAllow', (store.setting
 exts.onChange((what) => { pushState(); if (what === 'extensions') broadcastSoon(); });
 H('open-external', (url) => { if (/^https:\/\//.test(url)) navigate(url, true); return true; });
 
-store.onChange((what) => {
-  if (what === 'settings') { applyTheme(); layout(); pushIsland(); }
+const VISUAL_KEYS = new Set(['theme', 'clockStyle', 'clock24', 'clockSeconds', 'showDate', 'ntBackground', 'ntImage', 'ntSearch',
+  'showTopSites', 'showBookmarksOnNewTab', 'searchEngine', 'movingWallpaper']);
+store.onChange((what, key) => {
+  if (what === 'settings') {
+    if (!key || VISUAL_KEYS.has(key)) applyTheme(); else pushState();
+    layout(); pushIsland(); privacy.applyDns();
+    for (const t of tabs.values()) privacy.protectWebContents(t.wc);
+  }
   if (what === 'downloads') pushIsland();
   if (what === 'bookmarks' || what === 'downloads') pushState();
   broadcastSoon();
@@ -1036,17 +1094,34 @@ function createIsland() {
   islandView.setBackgroundColor('#00000000');
   lockUi(islandView.webContents);
   islandView.webContents.loadFile(path.join(UI_DIR, 'island.html'));
-  islandView.webContents.on('did-finish-load', pushIsland);
+  islandView.webContents.on('did-finish-load', () => { islandAlign = null; islandLayout(); pushIsland(); });
   win.contentView.addChildView(islandView);
   islandLayout();
+}
+// The island sits in the toolbar, left of the address bar, so it never covers the page
+// (e.g. a YouTube video). If the window is too narrow for that, it falls back to the top of the page.
+let uiGeo = null;          // address bar rectangle reported by the toolbar
+let islandAlign = null;
+const ISLAND_COMPACT_MAX = 250;
+function islandPlacement() {
+  if (uiGeo && !htmlFullscreen && !(compact && !toolbarRevealed) && uiGeo.x >= ISLAND_COMPACT_MAX + 30) return 'toolbar';
+  return 'page';
 }
 function islandLayout() {
   if (!islandView || !win) return;
   const show = (store.settings.islandEnabled || island.prompts.length > 0 || !!island.find) && !htmlFullscreen && islandSize.w > 0;
   islandView.setVisible(show);
   if (!show) return;
-  const r = pageRect();
-  islandView.setBounds({ x: Math.round(r.x + r.width / 2 - islandSize.w / 2), y: r.y, width: islandSize.w, height: islandSize.h });
+  const place = islandPlacement();
+  const align = place === 'toolbar' ? 'left' : 'center';
+  if (align !== islandAlign) { islandAlign = align; islandView.webContents.send('island:align', align); }
+  if (place === 'toolbar') {
+    // pill is 36px tall and starts 6px below the view's top → center it on the address bar
+    islandView.setBounds({ x: 0, y: Math.max(0, Math.round(uiGeo.y + uiGeo.h / 2 - 18 - 6)), width: islandSize.w, height: islandSize.h });
+  } else {
+    const r = pageRect();
+    islandView.setBounds({ x: Math.round(r.x + r.width / 2 - islandSize.w / 2), y: r.y, width: islandSize.w, height: islandSize.h });
+  }
 }
 function pushIsland() {
   if (!islandView || islandView.webContents.isDestroyed()) return;
@@ -1313,8 +1388,12 @@ app.whenReady().then(async () => {
     .slice(0, 50).map(t => ({ url: t.url, title: t.title }));
   nativeTheme.themeSource = THEMES[theme()].native;
   const saved = readJson('session.json', null);
-  setupPermissions(session.defaultSession);
-  setupDownloads(session.defaultSession);
+  for (const ses of [session.defaultSession, privateSession()]) {
+    setupPermissions(ses);
+    setupDownloads(ses);
+    privacy.attach(ses);
+  }
+  privacy.applyDns();
   Menu.setApplicationMenu(IS_MAC ? Menu.buildFromTemplate([
     { role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }
   ]) : null);
@@ -1322,7 +1401,7 @@ app.whenReady().then(async () => {
   createWindow(saved);
   const extReady = exts.initExtensions({
     createTab: (url, o) => createTab(url, o),
-    selectTab: (wc) => { const t = tabByWc(wc); if (t) activate(t.id); },
+    selectTab: (wc) => { if (extCalling) return; const t = tabByWc(wc); if (t && t.id !== activeId) activate(t.id); },
     removeTab: (wc) => { if (quitting) return; const t = tabByWc(wc); if (t && !wc.isDestroyed()) closeTab(t.id); },
     getWindow: () => win,
     confirm: (o) => islandConfirm(o)
@@ -1344,7 +1423,19 @@ app.whenReady().then(async () => {
   }, 1200);
 });
 
-app.on('before-quit', () => {
+let exitCleared = false;
+app.on('before-quit', (e) => {
+  // "Clear cookies and history when I close the browser"
+  if (store.settings.clearOnExit && !exitCleared) {
+    e.preventDefault(); exitCleared = true;
+    if (tabs.size) writeJson('session.json', sessionData());
+    const ses = session.defaultSession;
+    Promise.allSettled([
+      ses.clearStorageData({ storages: ['cookies', 'localstorage', 'indexdb', 'serviceworkers', 'cachestorage', 'websql', 'filesystem'] }),
+      ses.clearCache()
+    ]).finally(() => { store.clearHistory(); app.quit(); });
+    return;
+  }
   // a downloaded update installs quietly when the browser is closed
   if (store.settings.autoUpdate && updater.getState().status === 'ready') updater.install({ relaunch: false });
   if (tabs.size) writeJson('session.json', sessionData());
@@ -1360,4 +1451,4 @@ function destroyViews() {
 }
 app.on('window-all-closed', () => app.quit());
 
-module.exports = { handleShortcut, runCommand, serialize, getWin: () => win, store };
+module.exports = { discardTab: (id) => discardTab(tabs.get(id)), handleShortcut, runCommand, serialize, getWin: () => win, store };

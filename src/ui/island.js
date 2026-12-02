@@ -26,6 +26,7 @@ const I = {
   zoom: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2M11 8.5v5M8.5 11h5"/></svg>',
   download: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg>',
   sync: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9"/><path d="M18.5 3v4.2h-4.2M5.5 21v-4.2h4.2"/></svg>',
+  mask: '<svg viewBox="0 0 24 24"><path d="M3 10.5c3-1.6 6-2 9-2s6 .4 9 2c-.2 3.6-2.2 6-4.8 6-1.8 0-2.8-1.3-4.2-1.3S9.6 16.5 7.8 16.5C5.2 16.5 3.2 14.1 3 10.5z"/></svg>',
   timer: '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M10 2.5h4"/></svg>',
   camera: '<svg viewBox="0 0 24 24"><rect x="3" y="7" width="13" height="10" rx="2.5"/><path d="M16 10.5l5-3v9l-5-3z"/></svg>',
   mic: '<svg viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></svg>',
@@ -75,15 +76,15 @@ function secondary(p) {
 function sizeFor(mode, exp) {
   if (mode === 'prompt') return [380, 122];
   if (mode === 'find') return [400, 44];
-  if (mode === 'media') return exp ? [384, 172] : [236, 36];
+  if (mode === 'media') return exp ? [384, 172] : [220, 36];
   if (mode === 'timer') return exp ? [330, 84] : [150, 36];
-  if (mode === 'download') return [270, 36];
+  if (mode === 'download') return [250, 36];
   if (mode === 'toast') {
     const m = document.createElement('span');
     m.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;font:13px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif';
     m.textContent = S.toast.text; document.body.appendChild(m);
     const w = m.offsetWidth; m.remove();
-    return [Math.max(170, Math.min(380, w + 62)), 36];
+    return [Math.max(150, Math.min(document.body.classList.contains('left') ? 250 : 380, w + 62)), 36];
   }
   return [0, 36];
 }
@@ -249,4 +250,5 @@ pill.addEventListener('click', (e) => {
 bubble.addEventListener('click', () => api.cmd(bubbleKey === 'download' ? 'downloads' : 'timer-pause'));
 
 api.on('island:state', (s) => { S = s; render(); });
+api.on('island:align', (a) => { document.body.classList.toggle('left', a === 'left'); });
 setInterval(tick, 500);

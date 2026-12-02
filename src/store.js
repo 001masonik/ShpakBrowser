@@ -13,10 +13,11 @@ const SEARCH_ENGINES = {
 
 const SYNCED_SETTINGS = ['theme', 'searchEngine', 'startup', 'showTopSites', 'showBookmarksOnNewTab',
   'clockStyle', 'clock24', 'clockSeconds', 'showDate', 'ntSearch',
-  'islandEnabled', 'islandMedia', 'islandDownloads', 'islandToasts', 'tabLayout', 'adblock'];
+  'islandEnabled', 'islandMedia', 'islandDownloads', 'islandToasts', 'tabLayout', 'adblock',
+  'blockThirdPartyCookies', 'stripTracking', 'httpsOnly', 'doNotTrack', 'webrtcProtect', 'secureDns', 'memorySaver', 'movingWallpaper'];
 
 const DEFAULT_SETTINGS = {
-  theme: 'dim',              // dim | dark | light
+  theme: 'light',            // dim | dark | light
   searchEngine: 'google',
   startup: 'restore',        // restore | newtab
   askDownload: false,
@@ -31,6 +32,18 @@ const DEFAULT_SETTINGS = {
   ntImage: null,             // file name inside userData
   ntSearch: true,
   autoUpdate: true,
+  // privacy
+  blockThirdPartyCookies: true,
+  stripTracking: true,
+  httpsOnly: true,
+  doNotTrack: true,
+  webrtcProtect: true,
+  secureDns: 'cloudflare',   // off | cloudflare | quad9 | google | adguard | mullvad
+  clearOnExit: false,
+  // performance
+  memorySaver: true,
+  memorySaverMinutes: 30,
+  movingWallpaper: true,
   tabLayout: 'top',          // top | side
   adblock: true,
   adblockAllow: [],          // hostnames where the blocker is off
@@ -80,7 +93,7 @@ const store = {
     this.downloads = readJson('downloads.json', []).map(d => d.state === 'progressing' ? { ...d, state: 'interrupted' } : d);
   },
   onChange(fn) { this.listeners.add(fn); },
-  emit(what) { for (const fn of this.listeners) fn(what); },
+  emit(what, key) { for (const fn of this.listeners) fn(what, key); },
 
   // ── settings
   saveSettings: debounce(function () { writeJson('settings.json', store.settings); }, 300),
@@ -91,7 +104,7 @@ const store = {
       this.settings.updatedAt = Date.now();
       scheduleSync();
     }
-    this.saveSettings(); this.emit('settings');
+    this.saveSettings(); this.emit('settings', key);
   },
   searchUrl() { return (SEARCH_ENGINES[this.settings.searchEngine] || SEARCH_ENGINES.google).url; },
   downloadsDir() { return this.settings.downloadsDir || app.getPath('downloads'); },

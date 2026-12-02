@@ -104,9 +104,19 @@
       display: grid; place-items: center; font-size: 18px; font-weight: 600; flex: 0 0 44px; }
     .dev-title { font-weight: 500; margin: 18px 4px 8px; }
     .note { color: var(--muted); font-size: 12.5px; margin: 10px 4px 0; line-height: 1.5; }
+    .page-close {
+      position: fixed; top: 18px; right: 22px; z-index: 10; width: 36px; height: 36px; padding: 0; border-radius: 50%;
+      display: grid; place-items: center; background: var(--surface); border: 1px solid var(--line); color: var(--muted);
+      transition: background .15s, color .15s, transform .15s;
+    }
+    .page-close:hover { background: var(--invert-bg); color: var(--invert-fg); border-color: var(--invert-bg); transform: rotate(90deg); }
+    .page-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
   </style>
 </head>
 <body>
+  <button class="page-close" id="page-close" title="Close (Ctrl+W)" aria-label="Close">
+    <svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>
+  </button>
   <aside>
     <h1>Settings</h1>
     <nav id="nav">
@@ -167,6 +177,10 @@
             <label class="switch"><input type="checkbox" data-set="ntSearch"><span></span></label>
           </div>
           <div class="row">
+            <div class="text"><div class="title">Gently moving wallpaper</div><div class="desc">Very slow drift. Uses the graphics chip only, so it costs almost no memory or CPU.</div></div>
+            <label class="switch"><input type="checkbox" data-set="movingWallpaper"><span></span></label>
+          </div>
+          <div class="row">
             <div class="text"><div class="title">Background</div><div class="desc" id="bg-desc"></div></div>
             <div class="seg" id="bg-seg">
               <button data-bg="aurora">Aurora</button><button data-bg="plain">Plain</button><button data-bg="image">Image</button>
@@ -210,7 +224,7 @@
       </section>
 
       <section id="startup">
-        <h2>On startup</h2>
+        <h2>Startup &amp; performance</h2>
         <div class="card">
           <div class="row">
             <div class="text"><div class="title">When Shpak Browser starts</div><div class="desc">Pinned tabs are always restored</div></div>
@@ -218,6 +232,11 @@
               <option value="restore">Continue where you left off</option>
               <option value="newtab">Open a new tab</option>
             </select>
+          </div>
+          <div class="row">
+            <div class="text"><div class="title">Memory saver</div><div class="desc">Unloads tabs you haven’t opened for a while to free memory. They come back when you click them.</div></div>
+            <select id="ms-min"><option value="10">after 10 min</option><option value="30">after 30 min</option><option value="60">after 1 hour</option><option value="180">after 3 hours</option></select>
+            <label class="switch"><input type="checkbox" data-set="memorySaver"><span></span></label>
           </div>
         </div>
       </section>
@@ -269,8 +288,45 @@
       </section>
 
       <section id="privacy">
-        <h2>Privacy</h2>
+        <h2>Privacy &amp; anonymity</h2>
         <div class="card">
+          <div class="row">
+            <div class="text"><div class="title">Block third-party cookies</div><div class="desc">Stops advertisers following you from site to site. If a site’s sign-in breaks, turn the shield off for that site.</div></div>
+            <label class="switch"><input type="checkbox" data-set="blockThirdPartyCookies"><span></span></label>
+          </div>
+          <div class="row">
+            <div class="text"><div class="title">Remove tracking from links</div><div class="desc">Strips utm_, fbclid, gclid, YouTube “si” and similar tags from addresses</div></div>
+            <label class="switch"><input type="checkbox" data-set="stripTracking"><span></span></label>
+          </div>
+          <div class="row">
+            <div class="text"><div class="title">HTTPS-only</div><div class="desc">Opens every site over a secure connection; falls back to http only if the site has no https</div></div>
+            <label class="switch"><input type="checkbox" data-set="httpsOnly"><span></span></label>
+          </div>
+          <div class="row">
+            <div class="text"><div class="title">Ask sites not to track me</div><div class="desc">Sends Global Privacy Control and Do Not Track</div></div>
+            <label class="switch"><input type="checkbox" data-set="doNotTrack"><span></span></label>
+          </div>
+          <div class="row">
+            <div class="text"><div class="title">Hide my local IP (WebRTC)</div><div class="desc">Video calls still work; sites can’t read your local network address</div></div>
+            <label class="switch"><input type="checkbox" data-set="webrtcProtect"><span></span></label>
+          </div>
+          <div class="row">
+            <div class="text"><div class="title">Secure DNS</div><div class="desc">Encrypts the addresses you look up so your provider can’t see which sites you visit</div></div>
+            <select id="dns-sel">
+              <option value="off">Off</option><option value="cloudflare">Cloudflare</option><option value="quad9">Quad9</option>
+              <option value="mullvad">Mullvad</option><option value="adguard">AdGuard (also blocks ads)</option><option value="google">Google</option>
+            </select>
+          </div>
+          <div class="row">
+            <div class="text"><div class="title">Clear cookies and history when I close the browser</div><div class="desc">Tabs are kept; everything else starts fresh</div></div>
+            <label class="switch"><input type="checkbox" data-set="clearOnExit"><span></span></label>
+          </div>
+          <div class="row">
+            <div class="text"><div class="title">Private tab</div><div class="desc">Ctrl+Shift+N — no history, no cookies kept, wiped when you close the last private tab</div></div>
+            <button id="priv-new">Open</button>
+          </div>
+        </div>
+        <div class="card" style="margin-top:12px">
           <div class="row">
             <div class="text"><div class="title">Browsing history</div><div class="desc" id="hist-desc"></div></div>
             <button class="danger" data-clear="history:clear">Clear</button>

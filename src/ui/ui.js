@@ -147,20 +147,40 @@ function createChip(id) {
   return el;
 }
 
+const GLYPH = {
+  spark: '<svg viewBox="0 0 24 24"><path d="M12 3.5c.6 4.6 3.9 7.9 8.5 8.5-4.6.6-7.9 3.9-8.5 8.5-.6-4.6-3.9-7.9-8.5-8.5 4.6-.6 7.9-3.9 8.5-8.5z"/></svg>',
+  mask: '<svg viewBox="0 0 24 24"><path d="M3 10.5c3-1.6 6-2 9-2s6 .4 9 2c-.2 3.6-2.2 6-4.8 6-1.8 0-2.8-1.3-4.2-1.3S9.6 16.5 7.8 16.5C5.2 16.5 3.2 14.1 3 10.5z"/><circle cx="8.3" cy="12" r="1.4" class="eye"/><circle cx="15.7" cy="12" r="1.4" class="eye"/></svg>'
+};
+
 function updateChip(el, t) {
   el.classList.toggle('active', t.id === state.activeId);
   el.classList.toggle('pinned', !!t.pinned);
   el.classList.toggle('loading', !!t.loading);
   el.classList.toggle('audible', !!t.audible || !!t.muted);
   el.classList.toggle('muted', !!t.muted);
-  el.title = t.title + (t.url ? '\n' + t.url : '');
+  el.classList.toggle('private', !!t.private);
+  el.classList.toggle('discarded', !!t.discarded);
+  // an empty tab is just a small glyph, not a "New Tab" label
+  const empty = !t.url && !t.loading;
+  el.classList.toggle('empty', empty);
+  const label = empty ? (t.private ? 'Private' : 'Start') : t.title;
+  el.title = empty ? (t.private ? 'Private tab' : 'Start page') : t.title + (t.url ? '\n' + t.url : '');
   const title = el.querySelector('.title');
-  if (title.textContent !== t.title) title.textContent = t.title;
+  if (title.textContent !== label) title.textContent = label;
 
   const fav = el.querySelector('.fav');
-  const favKey = (t.favicon || '') + '|' + (t.url || '');
+  const favKey = (t.favicon || '') + '|' + (t.url || '') + '|' + (t.private ? 'p' : '');
   if (fav.dataset.k === favKey) return;
   fav.dataset.k = favKey;
+  if (empty) {
+    fav.classList.remove('letter'); fav.style.backgroundImage = '';
+    fav.innerHTML = t.private ? GLYPH.mask : GLYPH.spark;
+    fav.classList.add('glyph');
+    return;
+  }
+  fav.classList.remove('glyph');
+  if (t.private && !t.favicon) { fav.classList.remove('letter'); fav.style.backgroundImage = ''; fav.innerHTML = GLYPH.mask; fav.classList.add('glyph'); return; }
+  fav.innerHTML = '';
   const letter = () => {
     fav.style.backgroundImage = '';
     fav.classList.add('letter');
@@ -170,6 +190,7 @@ function updateChip(el, t) {
   };
   if (t.favicon) {
     const img = new Image();
+    letter(); // show the letter until the icon has loaded
     img.onload = () => { if (fav.dataset.k !== favKey) return; fav.classList.remove('letter'); fav.textContent = ''; fav.style.backgroundImage = `url("${t.favicon.replace(/"/g, '%22')}")`; };
     img.onerror = () => { if (fav.dataset.k === favKey) letter(); };
     img.src = t.favicon;
@@ -310,6 +331,7 @@ function applyLayout(layout) {
     $('.row-address').appendChild(form);
   }
   requestAnimationFrame(() => moveGlider(true));
+  reportGeometry();
 }
 $('#side-new').onclick = () => api.cmd('new-tab');
 $('#btn-tabsearch').onclick = () => api.cmd('palette');
@@ -325,6 +347,7 @@ tabsEl.addEventListener('dblclick', (e) => { if (e.target === tabsEl) api.cmd('n
 function render() {
   const t = activeTab();
   document.body.classList.toggle('loading', !!t?.loading);
+  document.body.classList.toggle('private-active', !!t?.private);
   document.body.classList.toggle('compact', !!state.compact);
   document.body.classList.toggle('revealed', !!state.revealed);
   document.body.classList.toggle('maximized', !!state.maximized);
@@ -388,3 +411,16 @@ function maybeHideToolbar() {
 
 addEventListener('resize', () => moveGlider(true));
 tabsEl.addEventListener('scroll', () => {}, { passive: true });
+
+// tell the main process where the address bar is (the Dynamic Island docks next to it)
+let geoT = null;
+function reportGeometry() {
+  clearTimeout(geoT);
+  geoT = setTimeout(() => {
+    const r = form.getBoundingClientRect();
+    api.cmd('ui-geometry', r.left, r.top, r.width, r.height);
+  }, 60);
+}
+new ResizeObserver(reportGeometry).observe(form);
+addEventListener('resize', reportGeometry);
+reportGeometry();

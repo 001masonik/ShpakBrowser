@@ -192,3 +192,6 @@ api.on('settings:update', (s) => { snap = s; render(); });
 api.on('settings:theme', (t) => { document.documentElement.dataset.theme = t; });
 api.on('settings:section', (id) => show(id));
 api.invoke('settings:get').then(s => { snap = s; hVersion = s.historyVersion; render(); show(location.hash.slice(1)); });
+
+document.getElementById('page-close').onclick = () => api.invoke('page:close');
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) api.invoke('page:close'); });

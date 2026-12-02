@@ -4,6 +4,8 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { store } = require('./store');
+const privacy = require('./privacy');
+const sessions = () => [session.defaultSession, session.fromPartition('shpak-private')];
 
 let ext = null;          // ElectronChromeExtensions instance
 let webStore = null;     // electron-chrome-web-store module
@@ -129,17 +131,19 @@ async function initAdblock() {
   } catch (e) { console.error('adblock', e.message); blocker = null; }
 }
 function enableBlocking() {
-  const ses = session.defaultSession;
-  if (!blocker || blocker.isBlockingEnabled(ses)) return;
-  blocker.enableBlockingInSession(ses);
-  // wrap the blocker's handlers so sites on the allow list are left alone
-  ses.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (d, cb) => {
-    if (d.resourceType === 'mainFrame' || allowed(siteOf(d.webContentsId))) return cb({});
-    blocker.onBeforeRequest(d, cb);
-  });
-  ses.webRequest.onHeadersReceived({ urls: ['<all_urls>'] }, (d, cb) => {
-    if (allowed(siteOf(d.webContentsId))) return cb({});
-    blocker.onHeadersReceived(d, cb);
+  if (!blocker) return;
+  for (const ses of sessions()) {
+    if (!blocker.isBlockingEnabled(ses)) {
+      // the blocker registers one global IPC handler per session; only one may exist
+      ipcMain.removeHandler('@ghostery/adblocker/inject-cosmetic-filters');
+      ipcMain.removeHandler('@ghostery/adblocker/is-mutation-observer-enabled');
+      blocker.enableBlockingInSession(ses);
+    }
+    privacy.attach(ses); // take the webRequest hooks back; privacy delegates to the blocker
+  }
+  privacy.setBlocker({
+    onBeforeRequest: (d, cb) => (allowed(siteOf(d.webContentsId)) ? cb({}) : blocker.onBeforeRequest(d, cb)),
+    onHeadersReceived: (d, cb) => (allowed(siteOf(d.webContentsId)) ? cb({}) : blocker.onHeadersReceived(d, cb))
   });
   ipcMain.removeHandler('@ghostery/adblocker/inject-cosmetic-filters');
   ipcMain.handle('@ghostery/adblocker/inject-cosmetic-filters', (event, url, msg) => {
@@ -148,10 +152,18 @@ function enableBlocking() {
     return blocker.onInjectCosmeticFilters(event, url, msg);
   });
 }
+function disableBlocking() {
+  privacy.setBlocker(null);
+  if (!blocker) return;
+  for (const ses of sessions()) {
+    if (blocker.isBlockingEnabled(ses)) blocker.disableBlockingInSession(ses);
+    privacy.attach(ses);
+  }
+}
 async function setAdblock(on) {
   store.setSetting('adblock', !!on);
   if (on) { if (!blocker) await initAdblock(); else enableBlocking(); }
-  else if (blocker && blocker.isBlockingEnabled(session.defaultSession)) blocker.disableBlockingInSession(session.defaultSession);
+  else disableBlocking();
   emit('blocked');
 }
 function toggleSite(host) {

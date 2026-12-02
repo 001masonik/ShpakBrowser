@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e8e8ee"/></linearGradient>
+  </defs>
+  <rect x="40" y="40" width="944" height="944" rx="230" fill="url(#bg)"/>
+  <rect x="40" y="40" width="944" height="944" rx="230" fill="none" stroke="#000" stroke-opacity=".08" stroke-width="4"/>
+  <g transform="translate(512 512) scale(8.2) translate(-53 -52)">
+    <!-- branch -->
+    <path d="M18 80 L88 80" stroke="#0b0b0d" stroke-width="2.6" stroke-linecap="round"/>
+    <!-- legs -->
+    <path d="M50 66 L47 80 M57 64 L57 80" stroke="#0b0b0d" stroke-width="2" stroke-linecap="round"/>
+    <!-- starling -->
+    <path fill="#0b0b0d" d="M74 33 C72 26 64 23.5 58 26.5 C50 30.5 44 38 38 46 L15 69 L22 71.5 L30.5 66 C37 70.5 47 71.5 56 66.5 C65.5 61 71.5 51.5 72 44.5 L74.5 41.5 L93 37 L75.5 34.8 Z"/>
+    <circle cx="67" cy="33.2" r="1.9" fill="#fff"/>
+    <path d="M37 52 C44 47.5 52 47 60 50" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.4" stroke-linecap="round"/>
+    <g fill="#fff" fill-opacity=".8"><circle cx="50" cy="38" r=".9"/><circle cx="56" cy="34" r=".9"/><circle cx="60" cy="40" r=".9"/><circle cx="53" cy="43.5" r=".85"/><circle cx="45" cy="57" r=".85"/><circle cx="52" cy="60" r=".85"/><circle cx="59" cy="56" r=".85"/><circle cx="64" cy="49" r=".85"/></g>
+  </g>
+</svg>
