@@ -21,8 +21,9 @@
     aside a:hover { background: var(--hover); color: var(--fg); }
     aside a.on { background: var(--invert-bg); color: var(--invert-fg); }
     aside svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-    main { flex: 1; overflow-y: auto; padding: 28px 40px 80px; scroll-behavior: smooth; }
+    main { flex: 1; overflow-y: auto; padding: 28px 40px 80px; }
     .content { max-width: 720px; margin: 0 auto; }
+    .content::after { content: ''; display: block; height: 45vh; } /* lets the last sections scroll up to the top */
     section { margin-bottom: 34px; scroll-margin-top: 20px; }
     h2 { font-size: 16px; font-weight: 600; margin: 0 0 12px; }
     .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }

@@ -15,12 +15,23 @@ const fmtTime = (t) => t ? new Date(t).toLocaleString([], { dateStyle: 'medium',
 // ───── navigation ─────
 const sections = [...document.querySelectorAll('section')];
 document.querySelectorAll('#nav a').forEach(a => a.addEventListener('click', () => go(a.dataset.s)));
-function go(id) { document.getElementById(id)?.scrollIntoView(); mark(id); }
+// While a click-scroll is running, keep the clicked item highlighted (the last sections
+// can't reach the top of the page, so the scroll position alone would pick the wrong one).
+let spyLockUntil = 0;
+function go(id) {
+  const el = document.getElementById(id); if (!el) return;
+  spyLockUntil = Date.now() + 900;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  mark(id);
+}
 function mark(id) { document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.s === id)); }
 $('#main').addEventListener('scroll', () => {
-  const top = $('#main').scrollTop + 60;
+  if (Date.now() < spyLockUntil) return;
+  const m = $('#main');
+  const top = m.scrollTop + 60;
   let cur = sections[0].id;
   for (const s of sections) if (s.offsetTop <= top) cur = s.id;
+  if (m.scrollTop + m.clientHeight >= m.scrollHeight - 4) cur = sections[sections.length - 1].id; // scrolled to the very bottom
   mark(cur);
 });
 
