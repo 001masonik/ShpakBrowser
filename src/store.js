@@ -32,6 +32,7 @@ const DEFAULT_SETTINGS = {
   ntImage: null,             // file name inside userData
   ntSearch: true,
   autoUpdate: true,
+  layoutV09: false,
   // privacy
   blockThirdPartyCookies: true,
   stripTracking: true,
@@ -44,7 +45,7 @@ const DEFAULT_SETTINGS = {
   memorySaver: true,
   memorySaverMinutes: 30,
   movingWallpaper: true,
-  tabLayout: 'top',          // top | side
+  tabLayout: 'rail',         // rail (slim sidebar) | side (wide sidebar) | top
   adblock: true,
   adblockAllow: [],          // hostnames where the blocker is off
   sitePermissions: {},       // "origin|kind" -> true (allowed) / false (blocked)
@@ -85,6 +86,8 @@ const store = {
 
   load() {
     this.settings = { ...DEFAULT_SETTINGS, ...readJson('settings.json', {}) };
+    // 0.9: the slim sidebar became the default tab layout
+    if (!this.settings.layoutV09) { this.settings.tabLayout = 'rail'; this.settings.layoutV09 = true; this.saveSettings(); }
     const b = readJson('bookmarks.json', { items: [], updatedAt: 0 });
     this.bookmarks = Array.isArray(b) ? b : b.items || [];
     this.bookmarksUpdatedAt = b.updatedAt || 0;

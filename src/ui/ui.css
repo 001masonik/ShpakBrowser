@@ -288,3 +288,7 @@ body.vtabs .chip.empty .title { display: block; color: var(--dim); }
 .priv-badge { display: none; font-size: 11px; letter-spacing: .04em; color: var(--glass-sub); border: 1px dashed var(--glass-sub);
   border-radius: 999px; padding: 2px 8px; margin-right: 2px; white-space: nowrap; }
 body.private-active .priv-badge { display: inline-block; }
+
+/* ───── slim rail mode: tabs live in their own overlay view, the toolbar is one row ───── */
+body.rail #sidebar { display: none; }
+body.rail .side.left { flex-basis: 44px; }

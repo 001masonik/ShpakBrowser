@@ -18,6 +18,8 @@ const CONFIG = {
   toolbarHeight: 82,     // tabs row (38) + address row (44)
   toolbarHeightSide: 48, // vertical tabs: one row with the address bar
   sidebarWidth: 248,
+  railWidth: 56,         // slim tab rail; expands over the page on hover
+  railExpandedWidth: 264,
   compactStrip: 8,
   pageMargin: 8,
   pageRadius: 12
@@ -403,7 +405,8 @@ function openLibrary(section) { navigate('shpak://' + section); }
 const active = () => tabs.get(activeId);
 
 // ───────────────────────── layout ─────────────────────────
-const sideTabs = () => store.settings.tabLayout === 'side';
+const railMode = () => store.settings.tabLayout === 'rail';
+const sideTabs = () => store.settings.tabLayout === 'side' || railMode();
 function toolbarFullHeight() { return sideTabs() ? CONFIG.toolbarHeightSide : CONFIG.toolbarHeight; }
 function toolbarVisibleHeight() {
   if (htmlFullscreen) return 0;
@@ -415,7 +418,8 @@ function pageRect() {
   if (htmlFullscreen) return { x: 0, y: 0, width: w, height: h };
   const m = CONFIG.pageMargin;
   const top = toolbarVisibleHeight();
-  const left = sideTabs() && !(compact && !toolbarRevealed) ? CONFIG.sidebarWidth : m;
+  const hidden = compact && !toolbarRevealed;
+  const left = hidden || !sideTabs() ? m : railMode() ? CONFIG.railWidth : CONFIG.sidebarWidth;
   return { x: left, y: top, width: Math.max(0, w - left - m), height: Math.max(0, h - top - m) };
 }
 function layout() {
@@ -427,6 +431,8 @@ function layout() {
     if (tab.view.setBorderRadius) tab.view.setBorderRadius(htmlFullscreen ? 0 : CONFIG.pageRadius);
   }
   if (paletteView) paletteView.setBounds({ x: 0, y: 0, width: w, height: h });
+  ensureRail();
+  railLayout();
   islandLayout();
   if (IS_MAC && win.setWindowButtonVisibility) win.setWindowButtonVisibility(toolbarVisibleHeight() === toolbarFullHeight());
 }
@@ -440,7 +446,7 @@ function serialize() {
     bookmarked: !!a && store.isBookmarked(a.url),
     downloading: store.downloads.some(d => d.state === 'progressing'),
     hasDownloads: store.downloads.length > 0,
-    tabLayout: sideTabs() ? 'side' : 'top',
+    tabLayout: store.settings.tabLayout || 'rail',
     shield: a ? exts.shieldState(a.wc.id, a.url) : null,
     hasExtensions: session.defaultSession.extensions.getAllExtensions().length > 0,
     tabs: order.map(id => {
@@ -458,7 +464,42 @@ function serialize() {
   };
 }
 function pushState() {
-  if (win && !win.isDestroyed()) win.webContents.send('state', serialize());
+  if (!win || win.isDestroyed()) return;
+  const st = serialize();
+  win.webContents.send('state', st);
+  if (railView && !railView.webContents.isDestroyed()) railView.webContents.send('state', st);
+}
+
+// ── Slim tab rail (tabs on the left as icons; widens over the page when you hover it).
+// It is its own transparent view so the expanded panel can float above the web page.
+let railView = null;
+let railExpanded = false;
+function ensureRail() {
+  if (!win) return;
+  if (railMode() && !railView) {
+    railView = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true } });
+    railView.setBackgroundColor('#00000000');
+    lockUi(railView.webContents);
+    railView.webContents.loadFile(path.join(UI_DIR, 'rail.html'));
+    railView.webContents.on('did-finish-load', pushState);
+    win.contentView.addChildView(railView);
+    // keep the island and an open palette above the rail
+    if (islandView) win.contentView.addChildView(islandView);
+    if (paletteView && win.contentView.children.includes(paletteView)) win.contentView.addChildView(paletteView);
+  } else if (!railMode() && railView) {
+    win.contentView.removeChildView(railView);
+    try { railView.webContents.close(); } catch {}
+    railView = null; railExpanded = false;
+  }
+}
+function railLayout() {
+  if (!railView || !win) return;
+  const visible = !htmlFullscreen && !(compact && !toolbarRevealed);
+  railView.setVisible(visible);
+  if (!visible) return;
+  const [, h] = win.getContentSize();
+  const top = toolbarVisibleHeight();
+  railView.setBounds({ x: 0, y: top, width: railExpanded ? CONFIG.railExpandedWidth : CONFIG.railWidth, height: Math.max(0, h - top) });
 }
 function focusAddress(selectAll = true) {
   if (compact) setRevealed(true);
@@ -587,7 +628,7 @@ function paletteQuery(q) {
     ['new-tab', 'New tab', 'Ctrl+T'], ['new-private-tab', 'New private tab', 'Ctrl+Shift+N'], ['reopen', 'Reopen closed tab', 'Ctrl+Shift+T'],
     ['settings', 'Settings', 'Ctrl+,'], ['bookmarks', 'Bookmarks', 'Ctrl+Shift+O'], ['downloads', 'Downloads', 'Ctrl+J'],
     ['history', 'History', 'Ctrl+H'], ['extensions', 'Extensions', ''], ['find', 'Find on page', 'Ctrl+F'], ['print', 'Print…', 'Ctrl+P'],
-    ['tab-layout', sideTabs() ? 'Tabs on top' : 'Vertical tabs (sidebar)', ''], ['fullscreen', 'Full screen', 'F11'],
+    ['tab-layout', 'Switch tab layout (slim sidebar / wide sidebar / top)', 'Ctrl+Shift+V'], ['fullscreen', 'Full screen', 'F11'],
     ['view-source', 'View page source', 'Ctrl+U'], ['webstore', 'Chrome Web Store', ''], ['mute', 'Mute / unmute tab', ''],
     ['bookmark', active() && store.isBookmarked(active().url) ? 'Remove bookmark' : 'Bookmark this page', 'Ctrl+D'],
     ['toggle-compact', compact ? 'Show toolbar (exit compact mode)' : 'Compact mode', 'Ctrl+Shift+B'],
@@ -668,7 +709,7 @@ function runCommand(cmd, ...args) {
     case 'view-source': if (t && /^https?:/.test(t.url)) createTab('view-source:' + t.url, { afterActive: true }); break;
     case 'fullscreen': win.setFullScreen(!win.isFullScreen()); break;
     case 'mute': { const mt = tabs.get(args[0] ?? activeId); if (mt) { mt.wc.setAudioMuted(!mt.wc.isAudioMuted()); pushState(); } break; }
-    case 'tab-layout': store.setSetting('tabLayout', sideTabs() ? 'top' : 'side'); break;
+    case 'tab-layout': { const L = ['rail', 'side', 'top']; store.setSetting('tabLayout', L[(L.indexOf(store.settings.tabLayout) + 1) % L.length]); break; }
     case 'shield-toggle': if (t) { const on = exts.toggleSite(exts.shieldState(t.wc.id, t.url).host); islandToast('shield', on ? 'Ad blocking on for this site' : 'Ads allowed on this site'); t.wc.reload(); } break;
     case 'close-others': order.filter(x => x !== (args[0] ?? activeId) && !tabs.get(x).pinned).forEach(closeTab); break;
     case 'close-right': { const i = order.indexOf(args[0] ?? activeId); order.slice(i + 1).filter(x => !tabs.get(x).pinned).forEach(closeTab); break; }
@@ -684,6 +725,7 @@ function runCommand(cmd, ...args) {
     case 'zoom-out': if (t) { t.wc.setZoomLevel(Math.max(t.wc.getZoomLevel() - 0.5, -5)); zoomToast(t); } break;
     case 'zoom-reset': if (t) { t.wc.setZoomLevel(0); zoomToast(t); } break;
     // Dynamic Island
+    case 'rail-expand': railExpanded = !!args[0]; railLayout(); break;
     case 'ui-geometry': uiGeo = { x: +args[0], y: +args[1], w: +args[2], h: +args[3] }; islandLayout(); break;
     case 'island-size': islandSize = { w: Math.round(args[0]) || 0, h: Math.round(args[1]) || 0 }; islandLayout(); break;
     case 'media-toggle': case 'media-next': case 'media-prev': case 'media-seek': mediaControl(cmd.slice(6), args[0]); break;
@@ -805,8 +847,9 @@ function appMenu(x, y) {
       label, type: 'radio', checked: theme() === id, click: () => store.setSetting('theme', id)
     })) },
     { label: 'Tabs', submenu: [
-      { label: 'On top', type: 'radio', checked: !sideTabs(), click: () => store.setSetting('tabLayout', 'top') },
-      { label: 'Vertical (sidebar)', type: 'radio', checked: sideTabs(), accelerator: 'CmdOrCtrl+Shift+V', click: () => store.setSetting('tabLayout', 'side') }
+      { label: 'Slim sidebar', type: 'radio', checked: railMode(), click: () => store.setSetting('tabLayout', 'rail') },
+      { label: 'Wide sidebar', type: 'radio', checked: store.settings.tabLayout === 'side', click: () => store.setSetting('tabLayout', 'side') },
+      { label: 'On top', type: 'radio', checked: !sideTabs(), click: () => store.setSetting('tabLayout', 'top') }
     ] },
     { label: 'Compact mode', type: 'checkbox', checked: compact, accelerator: 'CmdOrCtrl+Shift+B', click: () => runCommand('toggle-compact') },
     { type: 'separator' },
@@ -1367,7 +1410,7 @@ app.on('web-contents-created', (_e, wc) => {
 
 ipcMain.on('cmd', (e, cmd, ...args) => {
   // only the toolbar and palette may send commands
-  if (e.sender !== win?.webContents && e.sender !== paletteView?.webContents && e.sender !== islandView?.webContents) return;
+  if (![win?.webContents, paletteView?.webContents, islandView?.webContents, railView?.webContents].includes(e.sender)) return;
   runCommand(cmd, ...args);
 });
 ipcMain.handle('palette:query', (_e, q) => paletteQuery(q));
@@ -1447,7 +1490,7 @@ let quitting = false;
 function destroyViews() {
   quitting = true;
   for (const t of tabs.values()) try { if (!t.wc.isDestroyed()) t.wc.close(); } catch {}
-  for (const v of [paletteView, islandView]) try { if (v && !v.webContents.isDestroyed()) v.webContents.close(); } catch {}
+  for (const v of [paletteView, islandView, railView]) try { if (v && !v.webContents.isDestroyed()) v.webContents.close(); } catch {}
 }
 app.on('window-all-closed', () => app.quit());
 

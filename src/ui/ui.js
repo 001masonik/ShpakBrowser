@@ -306,7 +306,7 @@ function renderTabs() {
 // keep the active tab in view by scrolling only the tab strip (scrollIntoView would also scroll the page)
 function revealActiveTab() {
   const a = tabsEl.querySelector('.chip.active'); if (!a) return;
-  if (currentLayout === 'side') {
+  if (currentLayout !== 'top') {
     if (a.offsetTop < tabsEl.scrollTop) tabsEl.scrollTop = a.offsetTop - 4;
     else if (a.offsetTop + a.offsetHeight > tabsEl.scrollTop + tabsEl.clientHeight) tabsEl.scrollTop = a.offsetTop + a.offsetHeight - tabsEl.clientHeight + 4;
   } else {
@@ -319,9 +319,13 @@ function revealActiveTab() {
 let currentLayout = 'top';
 function applyLayout(layout) {
   if (layout === currentLayout) return;
+  const wasVertical = currentLayout !== 'top';
   currentLayout = layout;
-  document.body.classList.toggle('vtabs', layout === 'side');
-  if (layout === 'side') {
+  const vertical = layout !== 'top';
+  document.body.classList.toggle('vtabs', vertical);
+  document.body.classList.toggle('rail', layout === 'rail');
+  if (vertical === wasVertical) { requestAnimationFrame(() => moveGlider(true)); reportGeometry(); return; }
+  if (vertical) {
     $('#side-tabs-slot').replaceWith(tabsEl);
     $('.row-top').insertBefore(form, $('.side.right'));
   } else {

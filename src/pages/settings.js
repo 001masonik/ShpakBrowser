@@ -143,7 +143,7 @@ function render() {
   else { snap.profiles.forEach(p => pr.appendChild(Object.assign(el('option', null, p.label), { value: p.id }))); if (prev) pr.value = prev; }
 
   $('#bm-desc').textContent = `${snap.bookmarks.length} bookmark${snap.bookmarks.length === 1 ? '' : 's'}`;
-  document.querySelectorAll('#layout-seg button').forEach(b => b.classList.toggle('on', b.dataset.l === (snap.settings.tabLayout || 'top')));
+  document.querySelectorAll('#layout-seg button').forEach(b => b.classList.toggle('on', b.dataset.l === (snap.settings.tabLayout || 'rail')));
 
   // downloads
   $('#dl-dir').textContent = snap.downloadsDir;
